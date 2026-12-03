@@ -1,0 +1,2381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ELEMNT Intervals — Wahoo-Style Interval Head Unit & Builder</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@600;700;800&display=swap" rel="stylesheet">
+  <script>
+    // Configure Tailwind CSS with Wahoo ELEMNT light palette & custom utility tokens
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            wahooHeader: '#F2F4F8',
+            wahooBg: '#F8FAFC',
+            wahooBlue: '#0077FF',
+            wahooBlueHover: '#0062D6',
+            wahooBlueLight: '#A6C8FF',
+            wahooMutedBar: '#D9DFE8',
+            wahooDark: '#1E2430',
+            wahooBorder: '#E2E8F0',
+          },
+          boxShadow: {
+            '2xs': '0 1px 2px 0 rgba(15, 23, 42, 0.05)',
+          },
+          borderRadius: {
+            'xs': '0.125rem',
+          },
+          backdropBlur: {
+            'xs': '2px',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    html, body {
+      background-color: #F8FAFC;
+      color: #1E2430;
+      font-family: 'Inter', sans-serif;
+      overflow-x: hidden;
+      overflow-y: auto;
+      min-height: 100vh;
+      min-height: 100dvh;
+    }
+    /* Fullscreen-safe scrolling so viewport never snaps back */
+    html:fullscreen,
+    html:-webkit-full-screen,
+    body:fullscreen,
+    body:-webkit-full-screen {
+      width: 100%;
+      height: 100%;
+      min-height: 100dvh;
+      overflow-x: hidden;
+      overflow-y: auto;
+      position: static;
+      background-color: #F8FAFC;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    ::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #F2F4F8;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #CBD5E1;
+      border-radius: 9999px;
+    }
+    @keyframes pulse-urgent {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.45; }
+    }
+    .animate-urgent {
+      animation: pulse-urgent 0.75s ease-in-out infinite;
+    }
+    @keyframes beat-subtle {
+      0%, 100% { transform: scale(1); }
+      30% { transform: scale(1.16); }
+      60% { transform: scale(1); }
+    }
+    .animate-heartbeat {
+      animation: beat-subtle 1s ease-in-out infinite;
+    }
+    /* Smooth motion for the live HR cursor along the landscape pill track */
+    .hr-pill-cursor {
+      transition: left 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
+    }
+    #workoutGraphSvg {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+  </style>
+</head>
+<body class="flex flex-col bg-wahooBg text-wahooDark selection:bg-wahooBlue selection:text-white">
+
+  <!-- ===================================================================== -->
+  <!-- 1. TOP HEADER BAR (#F2F4F8)                                           -->
+  <!-- ===================================================================== -->
+  <header class="h-11 bg-wahooHeader border-b border-wahooBorder sticky top-0 z-30 shrink-0">
+    <div class="max-w-4xl mx-auto px-3 sm:px-4 h-full flex items-center justify-between gap-2">
+      <!-- Active Workout Title & Modality -->
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="w-2.5 h-2.5 rounded-full bg-wahooBlue shrink-0"></span>
+        <span id="headerSportIcon" class="text-xs shrink-0">🏃</span>
+        <h1 id="headerWorkoutTitle" class="text-xs sm:text-sm font-bold text-wahooDark truncate">
+          Treadmill Threshold 3×5m
+        </h1>
+      </div>
+
+      <!-- Right Actions: Bluetooth HR Pair / Simulator, Audio, Fullscreen, Workouts / Edit -->
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="bleBtn" onclick="handleHrButtonClick()" title="Pair Bluetooth HR Strap or Toggle Simulator" class="px-2.5 py-1 rounded-full bg-white hover:bg-slate-100 border border-wahooBorder text-[11px] font-semibold text-wahooDark flex items-center gap-1.5 shadow-2xs transition">
+          <span id="bleDot" class="w-2 h-2 rounded-full bg-wahooBlue"></span>
+          <span id="bleLabel">Sim HR</span>
+        </button>
+
+        <button id="audioBtn" onclick="toggleAudioCues()" title="Toggle Interval Audio Chimes" class="p-1.5 rounded-full bg-white hover:bg-slate-100 border border-wahooBorder text-xs text-wahooDark shadow-2xs transition">
+          <span id="audioIcon">🔊</span>
+        </button>
+
+        <button id="fullscreenBtn" onclick="toggleFullscreen()" title="Toggle Fullscreen" class="p-1.5 rounded-full bg-white hover:bg-slate-100 border border-wahooBorder text-wahooDark shadow-2xs transition">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4"/>
+          </svg>
+        </button>
+
+        <button onclick="openDrawer('workouts')" class="px-3 py-1 rounded-full bg-wahooBlue text-white hover:bg-wahooBlueHover text-[11px] font-bold flex items-center gap-1 shadow-2xs transition">
+          <span>Workouts / Edit</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="fixed bottom-20 right-4 z-50 flex flex-col gap-2 pointer-events-none max-w-xs w-full px-4 sm:px-0"></div>
+
+  <!-- ===================================================================== -->
+  <!-- MAIN LIVE HEAD UNIT CONTAINER (BALANCED 50/50 SPLIT)                  -->
+  <!-- ===================================================================== -->
+  <main class="flex-1 max-w-4xl w-full mx-auto px-3 sm:px-5 py-2 flex flex-col justify-between gap-2 min-h-[calc(100vh-2.75rem)] min-h-[calc(100dvh-2.75rem)]">
+
+    <!-- =================================================================== -->
+    <!-- UPPER HALF (flex-1): TIMER + UNIFIED LANDSCAPE PILL HR ZONE CARD    -->
+    <!-- =================================================================== -->
+    <div class="flex-1 flex flex-col justify-evenly gap-2 min-h-0">
+
+      <!-- 2. CENTERED COUNTDOWN TIMER & ACTIVE STEP / NEXT PREVIEW -->
+      <section class="text-center pt-0.5 shrink-0">
+        <div id="heroTimerDisplay" class="font-sans text-6xl sm:text-7xl md:text-8xl font-black tracking-tight text-wahooDark tabular-nums leading-[0.92] select-none">
+          10:00
+        </div>
+
+        <div class="mt-1.5 flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 text-xs sm:text-sm">
+          <span id="heroStepLabel" class="font-bold text-wahooDark">
+            Step 1/8: Warm Up
+          </span>
+          <span class="text-slate-300">•</span>
+          <span class="text-slate-500 font-medium">
+            Next: <strong id="upNextLabel" class="font-semibold text-slate-700">LT2 Threshold (05:00)</strong>
+          </span>
+        </div>
+      </section>
+
+      <!-- 3. UNIFIED LANDSCAPE PILL HR ZONE DISPLAY & 3-COLUMN METRICS -->
+      <section id="hrZoneCard" class="bg-white border border-wahooBorder rounded-3xl overflow-hidden shadow-2xs shrink-0 transition-colors duration-200">
+        <div class="px-3.5 sm:px-5 pt-3 pb-3.5 space-y-2.5">
+
+          <!-- Top Header: Symmetric 3-Column Grid Locking Live HR Strictly Dead-Center -->
+          <div class="space-y-1">
+            <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+              <!-- Left Flanking Wing: Quick Sim Toggle (never pushes center BPM off-axis) -->
+              <div class="flex items-center justify-start min-w-0">
+                <button id="simToggleBtn" onclick="toggleSimHrQuick()" title="Toggle Simulated Heart Rate" class="px-2 py-0.5 rounded-full bg-wahooBlue/10 text-[10px] font-extrabold text-wahooBlue transition">
+                  sim on
+                </button>
+              </div>
+
+              <!-- Center Column: Prominent Live HR Readout Aligned with Hero Timer & Target Pill -->
+              <div class="flex items-center justify-center gap-2 shrink-0 text-center">
+                <div class="flex items-baseline justify-center gap-1.5">
+                  <span id="hrHeartIcon" class="text-rose-500 text-lg sm:text-xl leading-none select-none">♥</span>
+                  <span id="primaryHrValue" class="font-sans text-4xl sm:text-5xl font-black text-wahooDark tabular-nums leading-none tracking-tight">
+                    124
+                  </span>
+                </div>
+                <span id="primaryHrZonePill" class="px-2.5 py-0.5 rounded-full bg-wahooBlue text-white text-xs font-extrabold tracking-wide">
+                  Z2
+                </span>
+              </div>
+
+              <!-- Right Flanking Wing: Empty Spacer Keeping Center HR Strictly On-Axis -->
+              <div></div>
+            </div>
+
+            <!-- Centered Active Step Exertion Cue -->
+            <p id="exertionCueText" class="text-[11px] sm:text-xs font-medium text-slate-500 text-center truncate px-2">
+              1% incline · Easy conversational pace
+            </p>
+          </div>
+
+          <!-- Middle Row: Landscape Pill Display (Left = Low | Center = Green Target Zone | Right = High) -->
+          <div class="pt-0.5 pb-1">
+            <div id="hrPillTrack" class="relative h-12 sm:h-13 w-full rounded-full bg-slate-100 border border-wahooBorder p-1 flex items-stretch gap-1 select-none">
+
+              <!-- Left Segment: Lower / Below Target (26% width) -->
+              <div id="hrZoneSegLow" class="w-[26%] rounded-l-full rounded-r-lg px-2 flex flex-col items-center justify-center text-center transition-all duration-200 bg-slate-200/70 text-slate-500">
+                <span class="text-[10px] font-black uppercase tracking-wider leading-tight">Low</span>
+                <span id="hrZoneLowBound" class="font-mono text-[10px] sm:text-[11px] font-bold tabular-nums leading-tight">&lt; 114</span>
+              </div>
+
+              <!-- Center Segment: Green Target HR Zone (48% width) -->
+              <div id="hrZoneSegTarget" class="w-[48%] rounded-xl px-2 flex flex-col items-center justify-center text-center transition-all duration-200 bg-emerald-500 text-white border-2 border-emerald-600 shadow-sm">
+                <span id="hrZoneTargetTitle" class="text-[10px] font-black uppercase tracking-wider leading-tight">
+                  Target • Aerobic
+                </span>
+                <span id="hrZoneTargetRange" class="font-mono text-xs sm:text-sm font-extrabold tabular-nums leading-tight">
+                  Z2 • 114–133
+                </span>
+              </div>
+
+              <!-- Right Segment: Upper / Above Target (26% width) -->
+              <div id="hrZoneSegHigh" class="w-[26%] rounded-r-full rounded-l-lg px-2 flex flex-col items-center justify-center text-center transition-all duration-200 bg-slate-200/70 text-slate-500">
+                <span class="text-[10px] font-black uppercase tracking-wider leading-tight">High</span>
+                <span id="hrZoneHighBound" class="font-mono text-[10px] sm:text-[11px] font-bold tabular-nums leading-tight">&gt; 133</span>
+              </div>
+
+              <!-- Live HR Position Indicator / Cursor (#hrPillCursor) -->
+              <div id="hrPillCursor" style="left: 50%;" class="hr-pill-cursor pointer-events-none absolute top-1 bottom-1 z-20">
+                <div id="hrPillCursorLine" class="w-0.5 h-full -ml-[1px] bg-wahooDark/50 rounded-full"></div>
+                <div id="hrPillCursorThumb" class="absolute -bottom-2.5 left-0 -translate-x-1/2 flex flex-col items-center">
+                  <div class="w-0 h-0 border-l-[5px] border-l-transparent border-r-[5px] border-r-transparent border-b-[5px] border-b-wahooDark"></div>
+                  <div id="hrPillCursorBadge" class="px-1.5 py-0.2 rounded-full bg-wahooDark text-white font-mono text-[9px] font-extrabold leading-tight shadow-md border border-white tabular-nums">
+                    124
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Subtle Guidance Sub-caption -->
+            <div class="mt-2.5 flex items-center justify-between text-[11px] px-1">
+              <span id="hrGuidanceText" class="font-semibold text-emerald-700">
+                On target — hold steady effort
+              </span>
+              <button onclick="openDrawer('hrzones')" class="font-bold text-slate-400 hover:text-wahooBlue transition">
+                Edit HR Zones ›
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom 3-Column Metric Strip: Target RPE, Elapsed Time, Remaining Time -->
+        <div class="grid grid-cols-3 divide-x divide-wahooBorder border-t border-wahooBorder bg-slate-50/60 text-center py-2">
+          <div class="px-2">
+            <span class="block text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400">Target RPE</span>
+            <span id="metricRpe" class="font-sans text-base sm:text-lg font-extrabold text-wahooDark tabular-nums">
+              3–4 <span class="text-xs font-semibold text-slate-400">/10</span>
+            </span>
+          </div>
+
+          <div class="px-2">
+            <span class="block text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400">Elapsed Time</span>
+            <span id="metricElapsed" class="font-sans text-base sm:text-lg font-extrabold text-wahooDark tabular-nums">
+              00:00
+            </span>
+          </div>
+
+          <div class="px-2">
+            <span class="block text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400">Remaining Time</span>
+            <span id="metricRemaining" class="font-sans text-base sm:text-lg font-extrabold text-wahooDark tabular-nums">
+              37:30
+            </span>
+          </div>
+        </div>
+      </section>
+
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- 4. LOWER HALF (flex-1): BORDERLESS STEPPED SVG WORKOUT PROFILE      -->
+    <!-- =================================================================== -->
+    <section class="flex-1 flex flex-col justify-between min-h-[155px] pt-0.5">
+      <!-- Minimal Profile Caption, Legend & Wahoo Zoom Controls Row -->
+      <div class="flex items-center justify-between gap-2 text-[11px] px-0.5 shrink-0 flex-wrap">
+        <div class="flex items-center gap-3 min-w-0 flex-wrap">
+          <span class="font-bold uppercase tracking-wider text-slate-400">Workout Profile</span>
+          <!-- Compact Legend -->
+          <div class="flex items-center gap-2.5 text-[10px] font-semibold text-slate-600">
+            <span class="inline-flex items-center gap-1">
+              <span class="w-2.5 h-2 rounded-xs bg-[#0077FF] inline-block"></span>
+              <span>Target Profile</span>
+            </span>
+            <span class="inline-flex items-center gap-1">
+              <span class="w-2.5 h-2 rounded-xs bg-emerald-400/35 border border-emerald-500/60 inline-block"></span>
+              <span>Target Band</span>
+            </span>
+            <span class="inline-flex items-center gap-1">
+              <span class="w-3 h-0.5 bg-[#0F172A] inline-block rounded-full"></span>
+              <span>Live HR Trace</span>
+            </span>
+          </div>
+        </div>
+
+        <!-- Right: Wahoo-Style Zoom In/Out Pill + Total / Progress Readout -->
+        <div class="flex items-center gap-2.5 shrink-0 ml-auto">
+          <div class="inline-flex items-center rounded-full bg-white border border-wahooBorder p-0.5 shadow-2xs select-none" role="group" aria-label="Workout profile zoom controls">
+            <button id="zoomOutBtn" type="button" onclick="adjustGraphZoom(-1)" title="Zoom Out (-)" disabled
+                    class="w-6 h-5 rounded-full flex items-center justify-center text-xs font-black text-wahooDark hover:bg-slate-100 active:scale-95 disabled:opacity-30 disabled:pointer-events-none transition">
+              −
+            </button>
+            <button id="zoomResetBtn" type="button" onclick="resetGraphZoom()" title="Click to reset to Full Workout view"
+                    class="px-2 h-5 rounded-full font-mono text-[10px] font-extrabold text-wahooBlue hover:bg-wahooBlue/10 transition min-w-[36px] text-center">
+              Full
+            </button>
+            <button id="zoomInBtn" type="button" onclick="adjustGraphZoom(1)" title="Zoom In (+)"
+                    class="w-6 h-5 rounded-full flex items-center justify-center text-xs font-black text-wahooDark hover:bg-slate-100 active:scale-95 disabled:opacity-30 disabled:pointer-events-none transition">
+              +
+            </button>
+          </div>
+
+          <div class="flex items-center gap-2 font-mono text-slate-500 tabular-nums">
+            <span>Total <strong id="timelineTotalLabel" class="text-wahooDark">37:30</strong></span>
+            <span id="timelineProgressLabel" class="text-wahooBlue font-extrabold">0%</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Non-Interactive Borderless Full-Width Stepped SVG Graph (Protected Against Accidental Taps) -->
+      <div id="graphViewport" class="relative flex-1 w-full overflow-hidden select-none">
+        <svg id="workoutGraphSvg" class="pointer-events-none" preserveAspectRatio="none"></svg>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- 5. BOTTOM TRANSPORT BAR: ROUNDED BLUE PILL CTA + PREV/NEXT/END      -->
+    <!-- =================================================================== -->
+    <section class="flex items-center gap-2 pt-1 shrink-0">
+      <button onclick="prevStep()" title="Previous Step (Left Arrow)" class="px-3.5 py-3 rounded-full bg-white hover:bg-slate-100 active:scale-[0.98] border border-wahooBorder text-xs font-bold text-wahooDark shadow-2xs transition shrink-0">
+        ‹ Prev
+      </button>
+
+      <button id="playPauseBtn" onclick="togglePlayPause()" class="flex-1 py-3 rounded-full bg-wahooBlue hover:bg-wahooBlueHover active:scale-[0.99] text-white text-sm sm:text-base font-extrabold tracking-wide shadow-md shadow-wahooBlue/25 transition flex items-center justify-center gap-2">
+        <span id="playPauseLabel">Start</span>
+      </button>
+
+      <button onclick="nextStep()" title="Next Step (Right Arrow)" class="px-3.5 py-3 rounded-full bg-white hover:bg-slate-100 active:scale-[0.98] border border-wahooBorder text-xs font-bold text-wahooDark shadow-2xs transition shrink-0">
+        Next ›
+      </button>
+
+      <button onclick="finishWorkout()" title="End Workout & View Summary" class="px-3.5 py-3 rounded-full bg-white hover:bg-rose-50 active:scale-[0.98] border border-wahooBorder hover:border-rose-300 text-xs font-bold text-rose-600 shadow-2xs transition shrink-0">
+        End
+      </button>
+    </section>
+
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- 3-SECOND START COUNTDOWN OVERLAY                                      -->
+  <!-- ===================================================================== -->
+  <div id="countdownOverlay" class="hidden fixed inset-0 z-50 bg-wahooBg/95 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center">
+    <span class="text-xs font-extrabold uppercase tracking-[0.25em] text-wahooBlue mb-2">Get Ready</span>
+    <div id="countdownDigit" class="font-sans text-9xl font-black text-wahooDark tabular-nums">3</div>
+    <p id="countdownFirstStep" class="mt-3 text-sm font-bold text-slate-600">Warm Up · 10:00</p>
+    <button onclick="cancelCountdown()" class="mt-8 px-6 py-2.5 rounded-full bg-white border border-wahooBorder text-xs font-bold text-slate-600 hover:text-wahooDark shadow-2xs transition">
+      Cancel
+    </button>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 6. SLIDE-OVER DRAWER: WORKOUTS, BUILDER & HR ZONES CONFIGURATOR       -->
+  <!-- ===================================================================== -->
+  <div id="drawerBackdrop" class="hidden fixed inset-0 z-40 bg-slate-900/45 backdrop-blur-xs transition-opacity" onclick="closeDrawer()"></div>
+
+  <aside id="sideDrawer" class="fixed top-0 right-0 bottom-0 z-50 w-full max-w-xl bg-white border-l border-wahooBorder shadow-2xl transform translate-x-full transition-transform duration-300 flex flex-col">
+    <!-- Drawer Header & Tab Switcher -->
+    <div class="px-4 py-3 bg-wahooHeader border-b border-wahooBorder flex items-center justify-between gap-2 shrink-0">
+      <div class="flex items-center gap-1 bg-white p-1 rounded-full border border-wahooBorder">
+        <button id="tabWorkoutsBtn" onclick="switchDrawerTab('workouts')" class="px-3.5 py-1 rounded-full text-xs font-extrabold transition bg-wahooBlue text-white">
+          Workouts &amp; Builder
+        </button>
+        <button id="tabHrZonesBtn" onclick="switchDrawerTab('hrzones')" class="px-3.5 py-1 rounded-full text-xs font-extrabold transition text-slate-600 hover:text-wahooDark">
+          HR Zones
+        </button>
+      </div>
+      <button onclick="closeDrawer()" class="w-8 h-8 rounded-full bg-white hover:bg-slate-100 border border-wahooBorder text-slate-600 hover:text-wahooDark text-sm font-bold flex items-center justify-center transition">
+        ✕
+      </button>
+    </div>
+
+    <!-- TAB A: WORKOUTS & INTERVAL BUILDER -->
+    <div id="drawerTabWorkouts" class="flex-1 overflow-y-auto p-4 sm:p-5 space-y-5 bg-wahooBg">
+
+      <!-- Active Head Unit Status Strip -->
+      <div class="px-3.5 py-2.5 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
+          <span class="text-[11px] font-bold text-emerald-900 truncate">
+            Active on Head Unit: <strong id="activeHeadUnitBannerTitle" class="font-extrabold">Treadmill Threshold 3×5m</strong>
+          </span>
+        </div>
+        <span class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700 shrink-0">Live Ready</span>
+      </div>
+
+      <!-- Triathlon Presets (Click card to customize, or click "Load" to apply directly to Home Screen) -->
+      <div class="space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500">Triathlon Presets</span>
+          <span class="text-[11px] text-slate-400">Tap <strong class="text-wahooBlue">Load</strong> for instant Home Screen setup</span>
+        </div>
+        <div id="presetList" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+      </div>
+
+      <!-- Saved Custom Workouts -->
+      <div id="savedLibrarySection" class="hidden space-y-2">
+        <span class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500">Saved Custom Workouts</span>
+        <div id="savedWorkoutsList" class="space-y-2"></div>
+      </div>
+
+      <!-- Custom Workout Builder Metadata + Quick "Load into Head Unit" Bar -->
+      <div class="pt-4 border-t border-wahooBorder space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">Workout Builder &amp; Editor</span>
+          <button onclick="saveCurrentWorkoutToLibrary()" class="text-xs text-wahooBlue hover:underline font-extrabold">
+            + Save Copy to Library
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div class="sm:col-span-2">
+            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Workout Title</label>
+            <input id="drawerTitleInput" type="text" oninput="syncDraftMetaFromInputs()" class="w-full px-3 py-2 rounded-xl bg-white border border-wahooBorder focus:border-wahooBlue focus:outline-none text-sm font-bold text-wahooDark" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Modality</label>
+            <select id="drawerSportSelect" onchange="syncDraftMetaFromInputs()" class="w-full px-3 py-2 rounded-xl bg-white border border-wahooBorder focus:border-wahooBlue focus:outline-none text-sm font-bold text-wahooDark">
+              <option value="Treadmill Run">🏃 Treadmill</option>
+              <option value="Indoor Bike">🚴 KICKR Bike</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Summary & Immediate Load Action Bar (No scrolling required) -->
+        <div class="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-white border border-wahooBorder text-xs shadow-2xs">
+          <div class="flex items-center gap-3.5">
+            <span class="text-slate-500">Duration: <strong id="drawerTotalTime" class="font-mono text-wahooDark">37:30</strong></span>
+            <span class="text-slate-500">Steps: <strong id="drawerStepCount" class="font-mono text-wahooBlue">8</strong></span>
+          </div>
+          <button onclick="applyDraftWorkoutToHeadUnit()" class="px-3.5 py-1.5 rounded-full bg-wahooBlue hover:bg-wahooBlueHover active:scale-[0.98] text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm transition">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M13 6l6 6-6 6"/>
+            </svg>
+            <span>Load into Head Unit</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Interval Blocks Editor -->
+      <div class="space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">Interval Steps &amp; Repeats</span>
+          <div class="flex items-center gap-2">
+            <button onclick="addSingleStep()" class="px-3 py-1 rounded-full bg-white hover:bg-slate-100 border border-wahooBorder text-xs font-bold text-wahooDark transition">
+              + Single Step
+            </button>
+            <button onclick="addRepeatSet()" class="px-3 py-1 rounded-full bg-wahooBlue/10 hover:bg-wahooBlue/20 border border-wahooBlue/30 text-xs font-bold text-wahooBlue transition">
+              + Repeat Set
+            </button>
+          </div>
+        </div>
+        <div id="drawerBlocksContainer" class="space-y-2.5"></div>
+      </div>
+    </div>
+
+    <!-- TAB B: HR ZONE CONFIGURATOR -->
+    <div id="drawerTabHrZones" class="hidden flex-1 overflow-y-auto p-4 sm:p-5 space-y-5 bg-wahooBg">
+      <div class="bg-white border border-wahooBorder rounded-2xl p-4 space-y-3 shadow-2xs">
+        <div>
+          <h3 class="text-sm font-extrabold text-wahooDark">Auto-Calculate From Max Heart Rate</h3>
+          <p class="text-xs text-slate-500 mt-0.5">Generate 5-zone BPM bands for running or cycling (cycling offsets ~7 bpm lower).</p>
+        </div>
+        <div class="flex flex-wrap items-end gap-2.5">
+          <div>
+            <label class="block text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">Max HR (BPM)</label>
+            <input id="maxHrInput" type="number" min="120" max="230" value="185" class="w-24 px-3 py-2 rounded-xl bg-wahooBg border border-wahooBorder focus:border-wahooBlue focus:outline-none font-mono text-sm font-bold text-wahooDark" />
+          </div>
+          <button onclick="applyMaxHrPreset('run')" class="px-4 py-2 rounded-full bg-wahooBlue hover:bg-wahooBlueHover text-white text-xs font-extrabold transition">
+            🏃 Apply Run Zones
+          </button>
+          <button onclick="applyMaxHrPreset('bike')" class="px-4 py-2 rounded-full bg-slate-100 hover:bg-slate-200 border border-wahooBorder text-xs font-extrabold text-wahooDark transition">
+            🚴 Apply Bike Zones
+          </button>
+        </div>
+      </div>
+
+      <!-- Individual Zone Min/Max BPM Editor -->
+      <div class="space-y-2.5">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">Custom BPM Boundaries (Z1–Z5)</span>
+          <span class="text-[11px] text-slate-400">Updates head unit &amp; simulator live</span>
+        </div>
+        <div id="hrZonesEditorList" class="space-y-2"></div>
+      </div>
+    </div>
+
+    <!-- Sticky Drawer Footer CTA -->
+    <div class="p-3.5 border-t border-wahooBorder bg-wahooHeader flex items-center justify-between gap-2.5 shrink-0">
+      <button onclick="resetHeadUnit(); closeDrawer(); showToast('Workout timer reset to Step 1', 'info');" class="px-4 py-2.5 rounded-full bg-white hover:bg-slate-100 border border-wahooBorder text-xs font-bold text-slate-600 transition shrink-0">
+        Reset Timer
+      </button>
+      <button id="drawerPrimaryActionBtn" onclick="applyDraftWorkoutToHeadUnit()" class="flex-1 py-2.5 px-4 rounded-full bg-wahooBlue hover:bg-wahooBlueHover active:scale-[0.99] text-white text-xs sm:text-sm font-extrabold tracking-wide shadow-md shadow-wahooBlue/20 flex items-center justify-center gap-2 transition">
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+        </svg>
+        <span id="drawerPrimaryActionLabel">Load Workout into Head Unit</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- ===================================================================== -->
+  <!-- POST-WORKOUT SUMMARY MODAL + CSV EXPORT                               -->
+  <!-- ===================================================================== -->
+  <div id="summaryModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white border border-wahooBorder rounded-3xl max-w-md w-full p-5 sm:p-6 space-y-5 shadow-2xl">
+      <div>
+        <span class="text-[11px] font-extrabold uppercase tracking-widest text-wahooBlue">Workout Complete</span>
+        <h3 id="summaryTitle" class="text-lg font-extrabold text-wahooDark mt-0.5">Treadmill Threshold 3×5m</h3>
+      </div>
+
+      <div class="grid grid-cols-3 gap-2.5 text-center">
+        <div class="bg-wahooBg border border-wahooBorder rounded-2xl p-3">
+          <span class="block text-[10px] font-bold uppercase text-slate-400">Duration</span>
+          <span id="summaryTime" class="font-sans text-lg sm:text-xl font-black text-wahooDark tabular-nums">37:30</span>
+        </div>
+        <div class="bg-wahooBg border border-wahooBorder rounded-2xl p-3">
+          <span class="block text-[10px] font-bold uppercase text-slate-400">Est. DTL</span>
+          <span id="summaryDtl" class="font-sans text-lg sm:text-xl font-black text-wahooBlue tabular-nums">44</span>
+        </div>
+        <div class="bg-wahooBg border border-wahooBorder rounded-2xl p-3">
+          <span class="block text-[10px] font-bold uppercase text-slate-400">Avg HR</span>
+          <span id="summaryHr" class="font-sans text-lg sm:text-xl font-black text-rose-500 tabular-nums">154</span>
+        </div>
+      </div>
+
+      <!-- Time in Zones Bar -->
+      <div class="space-y-2">
+        <span class="block text-xs font-bold text-slate-500">Time in Exertion Zones</span>
+        <div id="summaryZoneBar" class="h-3 w-full rounded-full overflow-hidden flex bg-slate-100 border border-wahooBorder"></div>
+        <div id="summaryZoneLegend" class="grid grid-cols-5 gap-1 text-center font-mono text-[11px] pt-1"></div>
+      </div>
+
+      <div class="flex items-center gap-2.5">
+        <button onclick="exportSummaryCsv()" class="px-4 py-3 rounded-full bg-slate-100 hover:bg-slate-200 border border-wahooBorder text-xs font-extrabold text-wahooDark transition">
+          Export CSV
+        </button>
+        <button onclick="closeSummaryAndReset()" class="flex-1 py-3 rounded-full bg-wahooBlue hover:bg-wahooBlueHover text-white text-xs font-extrabold uppercase tracking-wider transition">
+          Done &amp; Reset
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- JAVASCRIPT APPLICATION ENGINE                                         -->
+  <!-- ===================================================================== -->
+  <script>
+    // =========================================================================
+    // 1. ZONE METADATA & CONFIGURABLE HR BANDS
+    // =========================================================================
+    const ZONE_META = {
+      1: {
+        short: 'Z1',
+        name: 'Recovery',
+        rpe: '1–2',
+        color: '#64748B',
+        heightPct: 24,
+        dtlFactor: 0.75,
+        defaultCue: 'Very easy spin or walk · Full relaxed breathing'
+      },
+      2: {
+        short: 'Z2',
+        name: 'Aerobic',
+        rpe: '3–4',
+        color: '#0077FF',
+        heightPct: 43,
+        dtlFactor: 1.05,
+        defaultCue: 'Steady aerobic endurance · Conversational pace'
+      },
+      3: {
+        short: 'Z3',
+        name: 'Tempo',
+        rpe: '5–6',
+        color: '#0062D6',
+        heightPct: 62,
+        dtlFactor: 1.35,
+        defaultCue: 'Rhythmic steady effort · Broken sentences'
+      },
+      4: {
+        short: 'Z4',
+        name: 'Threshold',
+        rpe: '7–8',
+        color: '#0051B5',
+        heightPct: 81,
+        dtlFactor: 1.75,
+        defaultCue: 'Comfortably hard LT2 · Controlled burn'
+      },
+      5: {
+        short: 'Z5',
+        name: 'VO2 Max',
+        rpe: '9–10',
+        color: '#003E8C',
+        heightPct: 100,
+        dtlFactor: 2.25,
+        defaultCue: 'Maximum aerobic surge · Fast turnover'
+      }
+    };
+
+    const HR_ZONES_STORAGE_KEY = 'elemnt_wahoo_light_hr_zones_v1';
+    const WORKOUTS_STORAGE_KEY = 'elemnt_wahoo_light_workouts_v1';
+
+    const DEFAULT_HR_BANDS = {
+      1: { min: 95, max: 113 },
+      2: { min: 114, max: 133 },
+      3: { min: 134, max: 151 },
+      4: { min: 152, max: 170 },
+      5: { min: 171, max: 185 }
+    };
+
+    let hrBands = loadHrBands();
+
+    function loadHrBands() {
+      try {
+        const raw = localStorage.getItem(HR_ZONES_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && parsed[1] && parsed[5]) return parsed;
+        }
+      } catch (e) {}
+      return JSON.parse(JSON.stringify(DEFAULT_HR_BANDS));
+    }
+
+    function saveHrBands() {
+      try {
+        localStorage.setItem(HR_ZONES_STORAGE_KEY, JSON.stringify(hrBands));
+      } catch (e) {}
+    }
+
+    // =========================================================================
+    // 2. PRE-LOADED TRIATHLON PRESETS
+    // =========================================================================
+    const PRESETS = [
+      {
+        id: 'treadmill-lt2',
+        title: 'Treadmill Threshold 3×5m',
+        sport: 'Treadmill Run',
+        blocks: [
+          { type: 'single', name: 'Warm Up', mins: 10, secs: 0, zone: 2, cue: '1% incline · Easy conversational pace' },
+          {
+            type: 'repeat',
+            repeats: 3,
+            steps: [
+              { name: 'LT2 Threshold', mins: 5, secs: 0, zone: 4, cue: 'LT2 Pace · 170+ spm · Comfortably hard' },
+              { name: 'Recovery Jog/Walk', mins: 1, secs: 30, zone: 1, cue: 'Drop heart rate · Relaxed stride' }
+            ]
+          },
+          { type: 'single', name: 'Cool Down', mins: 8, secs: 0, zone: 1, cue: 'Gradual slow down · Smooth mechanics' }
+        ]
+      },
+      {
+        id: 'kickr-sweetspot',
+        title: 'KICKR Sweet Spot 3×8m',
+        sport: 'Indoor Bike',
+        blocks: [
+          { type: 'single', name: 'Warm Up Spin', mins: 12, secs: 0, zone: 2, cue: '88–95 RPM · Below LT1 cardiac drift' },
+          {
+            type: 'repeat',
+            repeats: 3,
+            steps: [
+              { name: 'Sweet Spot Block', mins: 8, secs: 0, zone: 4, cue: '88–94% FTP · Smooth seated cadence' },
+              { name: 'Recovery Spin', mins: 3, secs: 0, zone: 1, cue: 'High cadence 90+ RPM · Light gear' }
+            ]
+          },
+          { type: 'single', name: 'Cool Down Spin', mins: 8, secs: 0, zone: 1, cue: 'Easy spin · Lower core temperature' }
+        ]
+      },
+      {
+        id: 'z2-base-45',
+        title: 'Zone 2 Aerobic Base 45m',
+        sport: 'Indoor Bike',
+        blocks: [
+          { type: 'single', name: 'Warm Up', mins: 5, secs: 0, zone: 1, cue: 'Easy spin · Warm up joints' },
+          { type: 'single', name: 'Steady LT1 Aerobic Base', mins: 35, secs: 0, zone: 2, cue: 'Talk-test compliant · 85–95 RPM' },
+          { type: 'single', name: 'Cool Down', mins: 5, secs: 0, zone: 1, cue: 'Spin easy · Hydrate' }
+        ]
+      },
+      {
+        id: 'vo2-40-20',
+        title: '40/20 VO2max Over-Unders',
+        sport: 'Treadmill Run',
+        blocks: [
+          { type: 'single', name: 'Warm Up + Strides', mins: 8, secs: 0, zone: 2, cue: '1% incline · Build cadence' },
+          {
+            type: 'repeat',
+            repeats: 8,
+            steps: [
+              { name: 'VO2 Surge', mins: 0, secs: 40, zone: 5, cue: 'Fast turnover · 9/10 effort' },
+              { name: 'Float Recovery', mins: 0, secs: 20, zone: 2, cue: 'Controlled breathing · Stay tall' }
+            ]
+          },
+          { type: 'single', name: 'Cool Down', mins: 6, secs: 0, zone: 1, cue: 'Easy walk/jog' }
+        ]
+      }
+    ];
+
+    // =========================================================================
+    // 3. SEPARATED HEAD UNIT STATE (`workoutState`) & DRAWER DRAFT (`builderDraft`)
+    // =========================================================================
+    function cloneDeep(obj) {
+      return JSON.parse(JSON.stringify(obj));
+    }
+
+    // `workoutState` represents what is CURRENTLY loaded on the live Home Screen Head Unit
+    let workoutState = {
+      id: PRESETS[0].id,
+      title: PRESETS[0].title,
+      sport: PRESETS[0].sport,
+      blocks: cloneDeep(PRESETS[0].blocks)
+    };
+
+    // `builderDraft` represents what is being previewed/edited inside the Workouts & Builder drawer
+    let builderDraft = cloneDeep(workoutState);
+
+    const ZOOM_LEVELS = [1, 2, 4, 8];
+
+    let flatSteps = [];
+    let liveState = {
+      isRunning: false,
+      isCountingDown: false,
+      currentStepIndex: 0,
+      stepRemainingSec: 0,
+      totalElapsedSec: 0,
+      stepStartPerfMs: 0,
+      timerInterval: null,
+      countdownInterval: null,
+      rafId: null,
+      audioEnabled: true,
+      bleConnected: false,
+      simHrEnabled: true,
+      currentHr: 124,
+      hrSamples: [],
+      hrHistory: [], // Array of { sec: number, bpm: number, status: 'low'|'in'|'high' }
+      dtlScore: 0,
+      zoneTimeSec: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
+      zoomIndex: 0 // 0 => 1x (Full), 1 => 2x, 2 => 4x, 3 => 8x
+    };
+
+    /**
+     * Formats non-negative seconds into MM:SS (or H:MM:SS when >= 1 hour).
+     */
+    function formatMMSS(totalSeconds) {
+      const safeSec = Math.max(0, Math.round(Number(totalSeconds) || 0));
+      const hours = Math.floor(safeSec / 3600);
+      const mins = Math.floor((safeSec % 3600) / 60);
+      const secs = safeSec % 60;
+      const mm = String(mins).padStart(2, '0');
+      const ss = String(secs).padStart(2, '0');
+      return hours > 0 ? `${hours}:${mm}:${ss}` : `${mm}:${ss}`;
+    }
+
+    /**
+     * Expands `single` and `repeat` workout blocks into a flat step sequence.
+     */
+    function expandBlocksToFlatSteps(blocks) {
+      const result = [];
+      if (!Array.isArray(blocks)) return result;
+
+      blocks.forEach((block) => {
+        if (!block) return;
+        if (block.type === 'single') {
+          const z = Math.min(5, Math.max(1, parseInt(block.zone, 10) || 2));
+          const rawDur = (Math.max(0, parseInt(block.mins, 10) || 0) * 60) + Math.max(0, parseInt(block.secs, 10) || 0);
+          const duration = rawDur > 0 ? rawDur : 5;
+          const cue = (block.cue && String(block.cue).trim()) ? String(block.cue).trim() : ZONE_META[z].defaultCue;
+          result.push({
+            name: (block.name && String(block.name).trim()) ? String(block.name).trim() : 'Interval Step',
+            duration,
+            zone: z,
+            cue,
+            setCurrent: 1,
+            setTotal: 1
+          });
+        } else if (block.type === 'repeat' && Array.isArray(block.steps) && block.steps.length > 0) {
+          const repCount = Math.min(99, Math.max(1, parseInt(block.repeats, 10) || 1));
+          for (let r = 1; r <= repCount; r++) {
+            block.steps.forEach((sub) => {
+              if (!sub) return;
+              const z = Math.min(5, Math.max(1, parseInt(sub.zone, 10) || 2));
+              const rawDur = (Math.max(0, parseInt(sub.mins, 10) || 0) * 60) + Math.max(0, parseInt(sub.secs, 10) || 0);
+              const duration = rawDur > 0 ? rawDur : 5;
+              const cue = (sub.cue && String(sub.cue).trim()) ? String(sub.cue).trim() : ZONE_META[z].defaultCue;
+              result.push({
+                name: (sub.name && String(sub.name).trim()) ? String(sub.name).trim() : 'Repeat Step',
+                duration,
+                zone: z,
+                cue,
+                setCurrent: r,
+                setTotal: repCount
+              });
+            });
+          }
+        }
+      });
+
+      return result;
+    }
+
+    function getTotalDuration(steps) {
+      if (!Array.isArray(steps) || steps.length === 0) return 0;
+      return steps.reduce((sum, st) => sum + (Number(st.duration) || 0), 0);
+    }
+
+    /**
+     * Centralized loader: copies any chosen preset, saved workout, or edited draft
+     * into `workoutState`, resets Step 1 & simulated HR, and immediately updates
+     * every Home Screen element BEFORE Start is pressed.
+     */
+    function loadWorkoutIntoHeadUnit(payload, options = { closeDrawer: true, showNotification: true }) {
+      const candidateBlocks = cloneDeep(payload.blocks || []);
+      const expanded = expandBlocksToFlatSteps(candidateBlocks);
+      if (expanded.length === 0) {
+        showToast('Add at least one interval step before loading.', 'warn');
+        return false;
+      }
+
+      workoutState = {
+        id: payload.id || 'custom-active',
+        title: (payload.title && String(payload.title).trim()) ? String(payload.title).trim() : 'Custom Workout',
+        sport: payload.sport || 'Treadmill Run',
+        blocks: candidateBlocks
+      };
+
+      // Keep builderDraft synced with what was just loaded
+      builderDraft = cloneDeep(workoutState);
+
+      // Reset Head Unit state & re-render Home Screen immediately before Start
+      resetHeadUnit();
+
+      if (options.closeDrawer) {
+        closeDrawer();
+      } else {
+        renderActiveHeadUnitBanner();
+        renderDrawerPresets();
+        renderSavedLibrary();
+      }
+
+      // Ensure SVG Workout Profile re-measures crisply across layout/drawer transitions
+      requestAnimationFrame(() => {
+        renderHeadUnit();
+        setTimeout(() => renderHeadUnit(), 320);
+      });
+
+      if (options.showNotification) {
+        showToast(`Loaded "${workoutState.title}" — Ready to start`, 'success');
+      }
+      return true;
+    }
+
+    // =========================================================================
+    // 4. AUDIO SYNTHESIZER (WEB AUDIO API)
+    // =========================================================================
+    let audioCtx = null;
+    function ensureAudioContext() {
+      try {
+        if (!audioCtx) {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          if (AudioContext) audioCtx = new AudioContext();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+      } catch (e) {}
+    }
+
+    function playBeep(freq = 880, duration = 0.14, type = 'sine', volume = 0.25) {
+      if (!liveState.audioEnabled) return;
+      try {
+        ensureAudioContext();
+        if (!audioCtx) return;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(volume, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (e) {}
+    }
+
+    function playTransitionChime(prevZone, nextZone) {
+      if (nextZone > prevZone) {
+        playBeep(660, 0.12, 'triangle', 0.3);
+        setTimeout(() => playBeep(990, 0.22, 'triangle', 0.35), 130);
+      } else {
+        playBeep(780, 0.12, 'sine', 0.25);
+        setTimeout(() => playBeep(520, 0.24, 'sine', 0.28), 130);
+      }
+    }
+
+    function toggleAudioCues() {
+      liveState.audioEnabled = !liveState.audioEnabled;
+      document.getElementById('audioIcon').textContent = liveState.audioEnabled ? '🔊' : '🔇';
+      if (liveState.audioEnabled) playBeep(880, 0.1);
+    }
+
+    // =========================================================================
+    // 5. FULLSCREEN TOGGLE
+    // =========================================================================
+    function toggleFullscreen() {
+      try {
+        if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+          const el = document.documentElement;
+          if (el.requestFullscreen) el.requestFullscreen();
+          else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+        } else {
+          if (document.exitFullscreen) document.exitFullscreen();
+          else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+        }
+      } catch (e) {
+        showToast('Fullscreen is restricted in this preview frame', 'warn');
+      }
+    }
+
+    // =========================================================================
+    // 6. WEB BLUETOOTH HEART RATE, SIMULATOR & LANDSCAPE PILL ZONE DISPLAY
+    // =========================================================================
+    function handleHrButtonClick() {
+      if (liveState.bleConnected) {
+        showToast('Bluetooth HR strap connected', 'info');
+        return;
+      }
+      if (navigator.bluetooth) {
+        connectBLEHeartRate();
+      } else {
+        toggleSimHrQuick();
+      }
+    }
+
+    async function connectBLEHeartRate() {
+      try {
+        const device = await navigator.bluetooth.requestDevice({
+          filters: [{ services: ['heart_rate'] }]
+        });
+        const server = await device.gatt.connect();
+        const service = await server.getPrimaryService('heart_rate');
+        const char = await service.getCharacteristic('heart_rate_measurement');
+        await char.startNotifications();
+
+        liveState.bleConnected = true;
+        liveState.simHrEnabled = false;
+        document.getElementById('bleDot').className = 'w-2 h-2 rounded-full bg-emerald-500 animate-pulse';
+        document.getElementById('bleLabel').textContent = device.name ? device.name.slice(0, 12) : 'BLE HR';
+        showToast('Bluetooth HR strap connected', 'success');
+
+        char.addEventListener('characteristicvaluechanged', (e) => {
+          const val = e.target.value;
+          const flags = val.getUint8(0);
+          const hr = (flags & 0x01) ? val.getUint16(1, true) : val.getUint8(1);
+          liveState.currentHr = hr;
+          const step = flatSteps[liveState.currentStepIndex];
+          if (liveState.isRunning) {
+            liveState.hrSamples.push(hr);
+            if (step) {
+              const totalPlanned = getTotalDuration(flatSteps);
+              const futureSec = flatSteps.slice(liveState.currentStepIndex + 1).reduce((a, s) => a + s.duration, 0);
+              const timelineSec = Math.max(0, totalPlanned - (liveState.stepRemainingSec + futureSec));
+              recordHrTraceSample(timelineSec, hr, step);
+            }
+          }
+          updateLandscapeHrDisplay();
+        });
+
+        device.addEventListener('gattserverdisconnected', () => {
+          liveState.bleConnected = false;
+          liveState.simHrEnabled = true;
+          document.getElementById('bleDot').className = 'w-2 h-2 rounded-full bg-wahooBlue';
+          document.getElementById('bleLabel').textContent = 'Sim HR';
+          showToast('HR strap disconnected — simulator active', 'warn');
+        });
+      } catch (err) {
+        if (err && err.name !== 'NotFoundError') {
+          showToast('BLE unavailable here — simulator active', 'info');
+        }
+      }
+    }
+
+    function toggleSimHrQuick() {
+      if (liveState.bleConnected) return;
+      liveState.simHrEnabled = !liveState.simHrEnabled;
+      document.getElementById('bleDot').className = liveState.simHrEnabled
+        ? 'w-2 h-2 rounded-full bg-wahooBlue'
+        : 'w-2 h-2 rounded-full bg-slate-300';
+      document.getElementById('bleLabel').textContent = liveState.simHrEnabled ? 'Sim HR' : 'HR Off';
+      updateLandscapeHrDisplay();
+      const totalPlannedSec = getTotalDuration(flatSteps);
+      const futureSec = flatSteps.slice(liveState.currentStepIndex + 1).reduce((a, s) => a + s.duration, 0);
+      renderWorkoutGraph(totalPlannedSec, liveState.stepRemainingSec + futureSec, 0);
+      showToast(liveState.simHrEnabled ? 'Zone HR simulator active' : 'HR display paused (---)', 'info');
+    }
+
+    function getHrZoneForBpm(bpm) {
+      for (let z = 5; z >= 1; z--) {
+        if (bpm >= hrBands[z].min) return z;
+      }
+      return 1;
+    }
+
+    function evaluateHrTargetStatus(bpm, step) {
+      const band = step ? hrBands[step.zone] : hrBands[2];
+      const minBpm = band.min;
+      const maxBpm = band.max;
+      if (bpm === null || bpm === undefined || Number.isNaN(bpm)) {
+        return { status: 'none', delta: 0, minBpm, maxBpm };
+      }
+      if (bpm < minBpm) {
+        return { status: 'low', delta: bpm - minBpm, minBpm, maxBpm };
+      }
+      if (bpm > maxBpm) {
+        return { status: 'high', delta: bpm - maxBpm, minBpm, maxBpm };
+      }
+      return { status: 'in', delta: 0, minBpm, maxBpm };
+    }
+
+    /**
+     * Maps live BPM onto the horizontal Landscape Pill percentage [4%..96%]
+     * matching the exact visual geometry:
+     *   Left LOW segment:     0% – 26%  (bpm < min)
+     *   Center GREEN segment: 26% – 74% (min <= bpm <= max)
+     *   Right HIGH segment:   74% – 100% (bpm > max)
+     */
+    function computeLandscapePillPercent(bpm, minBpm, maxBpm) {
+      if (bpm < minBpm) {
+        const floor = minBpm - 22;
+        const clamped = Math.max(floor, bpm);
+        return 4 + ((clamped - floor) / 22) * 20.5;
+      }
+      if (bpm > maxBpm) {
+        const ceil = maxBpm + 22;
+        const clamped = Math.min(ceil, bpm);
+        return 75.5 + ((clamped - maxBpm) / 22) * 20.5;
+      }
+      const span = Math.max(1, maxBpm - minBpm);
+      return 27.5 + ((bpm - minBpm) / span) * 45;
+    }
+
+    function recordHrTraceSample(sec, bpm, step) {
+      if (bpm === null || bpm === undefined || Number.isNaN(bpm)) return;
+      const evalRes = evaluateHrTargetStatus(bpm, step);
+      const last = liveState.hrHistory[liveState.hrHistory.length - 1];
+      if (!last || last.sec !== sec) {
+        liveState.hrHistory.push({
+          sec,
+          bpm: Math.round(bpm),
+          status: evalRes.status
+        });
+      } else {
+        last.bpm = Math.round(bpm);
+        last.status = evalRes.status;
+      }
+    }
+
+    function updateSimulatedHr() {
+      if (liveState.bleConnected || !liveState.simHrEnabled) return;
+      const step = flatSteps[liveState.currentStepIndex];
+      if (!step) return;
+      const band = hrBands[step.zone];
+      const mid = (band.min + band.max) / 2;
+
+      // Smoothly wander across low -> in-target -> high during simulation
+      const cyclePos = (liveState.totalElapsedSec % 36) / 36;
+      let targetHr = mid;
+      if (cyclePos < 0.28) {
+        targetHr = band.min - 6;
+      } else if (cyclePos < 0.72) {
+        targetHr = mid;
+      } else {
+        targetHr = band.max + 6;
+      }
+
+      const drift = (targetHr - liveState.currentHr) * 0.22;
+      const jitter = (Math.random() - 0.5) * 2.2;
+      liveState.currentHr = Math.max(45, Math.round(liveState.currentHr + drift + jitter));
+
+      if (liveState.isRunning) {
+        liveState.hrSamples.push(liveState.currentHr);
+        const totalPlanned = getTotalDuration(flatSteps);
+        const futureSec = flatSteps.slice(liveState.currentStepIndex + 1).reduce((a, s) => a + s.duration, 0);
+        const currentTimelineSec = Math.max(0, totalPlanned - (liveState.stepRemainingSec + futureSec));
+        recordHrTraceSample(currentTimelineSec, liveState.currentHr, step);
+      }
+    }
+
+    /**
+     * Updates the decluttered Landscape Pill HR Zone Display:
+     * - Centered live HR number + Zone pill (no "bpm" unit or status badge clutter)
+     * - Left (Low) | Center (Green Target Zx • min–max) | Right (High) landscape pill
+     * - Smooth live HR cursor (#hrPillCursor) along the horizontal pill
+     */
+    function updateLandscapeHrDisplay() {
+      const cardEl = document.getElementById('hrZoneCard');
+      const heartEl = document.getElementById('hrHeartIcon');
+      const hrValEl = document.getElementById('primaryHrValue');
+      const zonePill = document.getElementById('primaryHrZonePill');
+      const simBtn = document.getElementById('simToggleBtn');
+      const cueEl = document.getElementById('exertionCueText');
+      const guidanceEl = document.getElementById('hrGuidanceText');
+
+      const segLow = document.getElementById('hrZoneSegLow');
+      const segTarget = document.getElementById('hrZoneSegTarget');
+      const segHigh = document.getElementById('hrZoneSegHigh');
+
+      const lowBoundEl = document.getElementById('hrZoneLowBound');
+      const targetTitleEl = document.getElementById('hrZoneTargetTitle');
+      const targetRangeEl = document.getElementById('hrZoneTargetRange');
+      const highBoundEl = document.getElementById('hrZoneHighBound');
+
+      const cursorEl = document.getElementById('hrPillCursor');
+      const cursorBadge = document.getElementById('hrPillCursorBadge');
+
+      const activeStep = flatSteps[liveState.currentStepIndex] || { zone: 2, cue: ZONE_META[2].defaultCue };
+      const zm = ZONE_META[activeStep.zone];
+      const targetBand = hrBands[activeStep.zone];
+
+      // Reflect active step's target zone boundaries cleanly without "bpm" text
+      lowBoundEl.textContent = `< ${targetBand.min}`;
+      targetTitleEl.textContent = `Target • ${zm.name}`;
+      targetRangeEl.textContent = `${zm.short} • ${targetBand.min}–${targetBand.max}`;
+      highBoundEl.textContent = `> ${targetBand.max}`;
+      cueEl.textContent = activeStep.cue || zm.defaultCue;
+
+      // Heartbeat pulse while timer is actively running and HR signal is on
+      if (liveState.isRunning && (liveState.simHrEnabled || liveState.bleConnected)) {
+        heartEl.classList.add('animate-heartbeat');
+      } else {
+        heartEl.classList.remove('animate-heartbeat');
+      }
+
+      simBtn.className = liveState.bleConnected
+        ? 'hidden'
+        : (liveState.simHrEnabled
+            ? 'px-2 py-0.5 rounded-full bg-wahooBlue/10 text-[10px] font-extrabold text-wahooBlue transition'
+            : 'px-2 py-0.5 rounded-full bg-slate-100 text-[10px] font-bold text-slate-400 transition');
+      simBtn.textContent = liveState.simHrEnabled ? 'sim on' : 'sim off';
+
+      // Handle HR Off state cleanly while keeping Green Target Zone visible in the middle
+      if (!liveState.simHrEnabled && !liveState.bleConnected) {
+        hrValEl.textContent = '---';
+        zonePill.textContent = zm.short;
+        zonePill.className = 'px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-600 text-xs font-extrabold tracking-wide';
+        cardEl.className = 'bg-white border border-wahooBorder rounded-3xl overflow-hidden shadow-2xs shrink-0 transition-colors duration-200';
+        guidanceEl.className = 'font-semibold text-slate-500';
+        guidanceEl.textContent = `Target ${zm.short}: ${targetBand.min}–${targetBand.max}`;
+
+        segLow.className = 'w-[26%] rounded-l-full rounded-r-lg px-2 flex flex-col items-center justify-center text-center transition-all duration-200 bg-slate-200/65 text-slate-500';
+        segTarget.className = 'w-[48%] rounded-xl px-2 flex flex-col items-center justify-center text-center transition-all duration-200 bg-emerald-500/20 text-emerald-900 border-2 border-emerald-500/70';
+        segHigh.className = 'w-[26%] rounded-r-full rounded-l-lg px-2 flex flex-col items-center justify-center text-center transition-all duration-200 bg-slate-200/65 text-slate-500';
+
+        if (cursorEl) cursorEl.style.opacity = '0';
+        return;
+      }
+
+      const bpm = Math.round(liveState.currentHr);
+      const actualZone = getHrZoneForBpm(bpm);
+      hrValEl.textContent = bpm;
+      zonePill.textContent = `Z${actualZone}`;
+      zonePill.className = 'px-2.5 py-0.5 rounded-full bg-wahooBlue text-white text-xs font-extrabold tracking-wide';
+
+      // Position live HR cursor along the landscape pill
+      const pct = computeLandscapePillPercent(bpm, targetBand.min, targetBand.max);
+      if (cursorEl) {
+        cursorEl.style.opacity = '1';
+        cursorEl.style.left = `${pct.toFixed(1)}%`;
+      }
+      if (cursorBadge) cursorBadge.textContent = bpm;
+
+      const evalRes = evaluateHrTargetStatus(bpm, activeStep);
+
+      if (evalRes.status === 'low') {
+        cardEl.className = 'bg-white border border-amber-300 rounded-3xl overflow-hidden shadow-2xs shrink-0 transition-colors duration-200';
+        guidanceEl.className = 'font-semibold text-amber-700';
+        guidanceEl.textContent = `Below target (${evalRes.delta}) — push pace or cadence`;
+
+        segLow.className = 'w-[26%] rounded-l-full rounded-r-lg px-2 flex flex-col items-center justify-center text-center transition-all duration-200 bg-amber-400 text-amber-950 shadow-sm ring-2 ring-amber-400/40';
+        segTarget.className = 'w-[48%] rounded-xl px-2 flex flex-col items-center justify-center text-center transition-all duration-200 bg-emerald-500/20 text-emerald-900 border-2 border-emerald-500/75';
+        segHigh.className = 'w-[26%] rounded-r-full rounded-l-lg px-2 flex flex-col items-center justify-center text-center transition-all duration-200 bg-slate-200/65 text-slate-500';
+        if (cursorBadge) cursorBadge.className = 'px-1.5 py-0.2 rounded-full bg-amber-600 text-white font-mono text-[9px] font-extrabold leading-tight shadow-md border border-white tabular-nums';
+      } else if (evalRes.status === 'high') {
+        cardEl.className = 'bg-white border border-rose-300 rounded-3xl overflow-hidden shadow-2xs shrink-0 transition-colors duration-200';
+        guidanceEl.className = 'font-semibold text-rose-700';
+        guidanceEl.textContent = `Above target (+${evalRes.delta}) — ease effort slightly`;
+
+        segLow.className = 'w-[26%] rounded-l-full rounded-r-lg px-2 flex flex-col items-center justify-center text-center transition-all duration-200 bg-slate-200/65 text-slate-500';
+        segTarget.className = 'w-[48%] rounded-xl px-2 flex flex-col items-center justify-center text-center transition-all duration-200 bg-emerald-500/20 text-emerald-900 border-2 border-emerald-500/75';
+        segHigh.className = 'w-[26%] rounded-r-full rounded-l-lg px-2 flex flex-col items-center justify-center text-center transition-all duration-200 bg-rose-500 text-white shadow-sm ring-2 ring-rose-500/40';
+        if (cursorBadge) cursorBadge.className = 'px-1.5 py-0.2 rounded-full bg-rose-600 text-white font-mono text-[9px] font-extrabold leading-tight shadow-md border border-white tabular-nums';
+      } else {
+        cardEl.className = 'bg-white border border-emerald-300 rounded-3xl overflow-hidden shadow-2xs shrink-0 transition-colors duration-200';
+        guidanceEl.className = 'font-semibold text-emerald-700';
+        guidanceEl.textContent = 'On target — hold steady effort';
+
+        segLow.className = 'w-[26%] rounded-l-full rounded-r-lg px-2 flex flex-col items-center justify-center text-center transition-all duration-200 bg-slate-200/65 text-slate-500';
+        segTarget.className = 'w-[48%] rounded-xl px-2 flex flex-col items-center justify-center text-center transition-all duration-200 bg-emerald-500 text-white border-2 border-emerald-600 shadow-md shadow-emerald-500/20';
+        segHigh.className = 'w-[26%] rounded-r-full rounded-l-lg px-2 flex flex-col items-center justify-center text-center transition-all duration-200 bg-slate-200/65 text-slate-500';
+        if (cursorBadge) cursorBadge.className = 'px-1.5 py-0.2 rounded-full bg-wahooDark text-white font-mono text-[9px] font-extrabold leading-tight shadow-md border border-white tabular-nums';
+      }
+    }
+
+    const updateHrMetricDisplay = updateLandscapeHrDisplay;
+
+    // =========================================================================
+    // 7. HEAD UNIT MASTER RENDERER & STEPPED SVG WORKOUT GRAPH
+    // =========================================================================
+    function renderHeadUnit() {
+      document.getElementById('headerSportIcon').textContent = workoutState.sport === 'Treadmill Run' ? '🏃' : '🚴';
+      document.getElementById('headerWorkoutTitle').textContent = workoutState.title;
+
+      const step = flatSteps[liveState.currentStepIndex];
+      if (!step) return;
+
+      const zm = ZONE_META[step.zone];
+      const totalPlannedSec = getTotalDuration(flatSteps);
+      const futureSec = flatSteps.slice(liveState.currentStepIndex + 1).reduce((a, s) => a + s.duration, 0);
+      const totalRemSec = liveState.stepRemainingSec + futureSec;
+
+      // 1. Hero Timer & Active Step / Up Next Labels
+      const timerEl = document.getElementById('heroTimerDisplay');
+      timerEl.textContent = formatMMSS(liveState.stepRemainingSec);
+      if (liveState.isRunning && liveState.stepRemainingSec <= 3 && liveState.stepRemainingSec > 0) {
+        timerEl.classList.add('text-wahooBlue', 'animate-urgent');
+        timerEl.classList.remove('text-wahooDark');
+      } else {
+        timerEl.classList.remove('text-wahooBlue', 'animate-urgent');
+        timerEl.classList.add('text-wahooDark');
+      }
+
+      const setTag = step.setTotal > 1 ? ` (${step.setCurrent}/${step.setTotal})` : '';
+      document.getElementById('heroStepLabel').textContent =
+        `Step ${liveState.currentStepIndex + 1}/${flatSteps.length}: ${step.name}${setTag}`;
+
+      const nextStepObj = flatSteps[liveState.currentStepIndex + 1];
+      document.getElementById('upNextLabel').textContent = nextStepObj
+        ? `${nextStepObj.name} (${formatMMSS(nextStepObj.duration)})`
+        : 'Workout Complete';
+
+      // 2. Unified Landscape Pill HR Zone Display & 3-Column Metrics
+      updateLandscapeHrDisplay();
+      document.getElementById('metricRpe').innerHTML = `${zm.rpe} <span class="text-xs font-semibold text-slate-400">/10</span>`;
+      document.getElementById('metricElapsed').textContent = formatMMSS(liveState.totalElapsedSec);
+      document.getElementById('metricRemaining').textContent = formatMMSS(totalRemSec);
+
+      // 3. Lower Half: Stepped SVG Workout Profile Graph
+      renderWorkoutGraph(totalPlannedSec, totalRemSec, 0);
+    }
+
+    const GRAPH_GEOM = {
+      leftPad: 26,
+      rightPad: 8,
+      topPad: 14,
+      bottomPad: 16
+    };
+
+    function getStepStartOffsets(steps) {
+      let acc = 0;
+      return steps.map((st) => {
+        const start = acc;
+        acc += st.duration;
+        return { ...st, startSec: start, endSec: acc };
+      });
+    }
+
+    /**
+     * Updates the Wahoo-style Zoom controls UI (`Full`, `2×`, `4×`, `8×`) and disabled limits.
+     */
+    function updateZoomControlsUI() {
+      const outBtn = document.getElementById('zoomOutBtn');
+      const inBtn = document.getElementById('zoomInBtn');
+      const badgeBtn = document.getElementById('zoomResetBtn');
+      const factor = ZOOM_LEVELS[liveState.zoomIndex] || 1;
+
+      if (badgeBtn) {
+        badgeBtn.textContent = factor === 1 ? 'Full' : `${factor}×`;
+        badgeBtn.className = factor === 1
+          ? 'px-2 h-5 rounded-full font-mono text-[10px] font-extrabold text-slate-600 hover:bg-slate-100 transition min-w-[36px] text-center'
+          : 'px-2 h-5 rounded-full font-mono text-[10px] font-extrabold bg-wahooBlue text-white hover:bg-wahooBlueHover transition min-w-[36px] text-center';
+      }
+      if (outBtn) outBtn.disabled = liveState.zoomIndex <= 0;
+      if (inBtn) inBtn.disabled = liveState.zoomIndex >= ZOOM_LEVELS.length - 1;
+    }
+
+    function refreshGraphImmediate() {
+      if (flatSteps.length === 0) return;
+      const totalPlannedSec = getTotalDuration(flatSteps);
+      const futureSec = flatSteps.slice(liveState.currentStepIndex + 1).reduce((a, s) => a + s.duration, 0);
+      const subSec = liveState.isRunning
+        ? Math.min(0.98, Math.max(0, (performance.now() - liveState.stepStartPerfMs) / 1000))
+        : 0;
+      renderWorkoutGraph(totalPlannedSec, liveState.stepRemainingSec + futureSec, subSec);
+    }
+
+    function adjustGraphZoom(delta) {
+      const nextIdx = Math.min(ZOOM_LEVELS.length - 1, Math.max(0, liveState.zoomIndex + delta));
+      if (nextIdx === liveState.zoomIndex) return;
+      liveState.zoomIndex = nextIdx;
+      updateZoomControlsUI();
+      refreshGraphImmediate();
+    }
+
+    function resetGraphZoom() {
+      if (liveState.zoomIndex === 0) return;
+      liveState.zoomIndex = 0;
+      updateZoomControlsUI();
+      refreshGraphImmediate();
+    }
+
+    function renderWorkoutGraph(totalPlannedSec, totalRemSec, smoothSubSecond = 0) {
+      const svg = document.getElementById('workoutGraphSvg');
+      const viewport = document.getElementById('graphViewport');
+      if (!svg || !viewport || totalPlannedSec <= 0) return;
+
+      const rect = viewport.getBoundingClientRect();
+      const W = Math.max(280, Math.round(rect.width || 640));
+      const H = Math.max(120, Math.round(rect.height || 150));
+      svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+
+      const { leftPad, rightPad, topPad, bottomPad } = GRAPH_GEOM;
+      const plotW = Math.max(40, W - leftPad - rightPad);
+      const plotH = Math.max(30, H - topPad - bottomPad);
+      const baseY = topPad + plotH;
+
+      const completedSec = Math.min(totalPlannedSec, Math.max(0, (totalPlannedSec - totalRemSec) + smoothSubSecond));
+      const pct = Math.min(100, (completedSec / totalPlannedSec) * 100);
+
+      document.getElementById('timelineTotalLabel').textContent = formatMMSS(totalPlannedSec);
+      document.getElementById('timelineProgressLabel').textContent = `${Math.round(pct)}%`;
+
+      // Compute viewport window [viewStartSec, viewEndSec] based on active zoom level
+      const zoomFactor = ZOOM_LEVELS[liveState.zoomIndex] || 1;
+      let viewStartSec = 0;
+      let viewEndSec = totalPlannedSec;
+
+      if (zoomFactor > 1) {
+        const windowSec = Math.min(totalPlannedSec, Math.max(60, totalPlannedSec / zoomFactor));
+        const maxStart = Math.max(0, totalPlannedSec - windowSec);
+        // Anchor playhead ~30% from left edge so upcoming intervals ahead stay prioritized
+        viewStartSec = Math.min(maxStart, Math.max(0, completedSec - windowSec * 0.3));
+        viewEndSec = viewStartSec + windowSec;
+      }
+
+      const viewSpanSec = Math.max(1, viewEndSec - viewStartSec);
+      const secToX = (sec) => leftPad + ((sec - viewStartSec) / viewSpanSec) * plotW;
+      const playheadX = Math.min(leftPad + plotW, Math.max(leftPad, secToX(completedSec)));
+
+      const offsets = getStepStartOffsets(flatSteps);
+      const zoneY = (z) => baseY - ((ZONE_META[z].heightPct / 100) * plotH);
+
+      const minScaleBpm = Math.max(40, hrBands[1].min - 10);
+      const maxScaleBpm = Math.max(minScaleBpm + 30, hrBands[5].max + 5);
+      const bpmToY = (bpm) => {
+        const clamped = Math.min(maxScaleBpm, Math.max(minScaleBpm, bpm));
+        const norm = (clamped - minScaleBpm) / (maxScaleBpm - minScaleBpm);
+        return baseY - (norm * plotH);
+      };
+
+      // SVG Clip Path so zoomed blocks, target bands & HR traces clip crisply without overlapping Z1-Z5 labels
+      const defsSvg = `
+        <defs>
+          <clipPath id="plotClip">
+            <rect x="${leftPad}" y="0" width="${plotW}" height="${baseY}" />
+          </clipPath>
+        </defs>
+      `;
+
+      // Horizontal Dotted Z1-Z5 Gridlines
+      let gridSvg = '';
+      [1, 2, 3, 4, 5].forEach((z) => {
+        const y = zoneY(z);
+        gridSvg += `
+          <line x1="${leftPad}" y1="${y}" x2="${W - rightPad}" y2="${y}"
+                stroke="#CBD5E1" stroke-width="1" stroke-dasharray="2,3" />
+          <text x="${leftPad - 5}" y="${y + 3}" text-anchor="end"
+                fill="#64748B" font-family="JetBrains Mono, monospace" font-size="9" font-weight="700">Z${z}</text>
+        `;
+      });
+
+      // Dynamic X-Axis Time Labels across [viewStartSec, viewEndSec]
+      let xTicksSvg = `<line x1="${leftPad}" y1="${baseY}" x2="${W - rightPad}" y2="${baseY}" stroke="#CBD5E1" stroke-width="1" />`;
+      [0, 0.25, 0.5, 0.75, 1].forEach((frac) => {
+        const tx = leftPad + frac * plotW;
+        const tSec = Math.round(viewStartSec + frac * viewSpanSec);
+        const anchor = frac === 0 ? 'start' : frac === 1 ? 'end' : 'middle';
+        xTicksSvg += `
+          <line x1="${tx}" y1="${baseY}" x2="${tx}" y2="${baseY + 3}" stroke="#94A3B8" stroke-width="1" />
+          <text x="${tx}" y="${H - 3}" text-anchor="${anchor}"
+                fill="#64748B" font-family="JetBrains Mono, monospace" font-size="9" font-weight="600">${formatMMSS(tSec)}</text>
+        `;
+      });
+
+      // Stepped Intensity Blocks + Green Target Band Shading (rendered inside #plotClip)
+      let upcomingBlocksSvg = '';
+      let completedBlocksSvg = '';
+      let targetBandSvg = '';
+      let topBorderSvg = '';
+
+      offsets.forEach((st, idx) => {
+        // Cull steps entirely outside the visible zoom window (keeping 1-step neighbor margin for vertical step transitions)
+        if (st.endSec < viewStartSec && (idx === offsets.length - 1 || offsets[idx + 1].startSec < viewStartSec)) return;
+        if (st.startSec > viewEndSec) return;
+
+        const x1 = secToX(st.startSec);
+        const x2 = secToX(st.endSec);
+        const w = Math.max(0.8, x2 - x1);
+        const y = zoneY(st.zone);
+        const h = Math.max(2, baseY - y);
+
+        upcomingBlocksSvg += `
+          <rect x="${x1}" y="${y}" width="${w}" height="${h}"
+                fill="#A6C8FF" fill-opacity="0.65" />
+        `;
+
+        if (playheadX > x1) {
+          const compW = Math.min(w, playheadX - x1);
+          if (compW > 0) {
+            completedBlocksSvg += `
+              <rect x="${x1}" y="${y}" width="${compW}" height="${h}"
+                    fill="#0077FF" fill-opacity="0.88" />
+            `;
+          }
+        }
+
+        const band = hrBands[st.zone];
+        if (band) {
+          const bandTopY = bpmToY(band.max);
+          const bandBotY = bpmToY(band.min);
+          const bandH = Math.max(3, bandBotY - bandTopY);
+          targetBandSvg += `
+            <rect x="${x1}" y="${bandTopY}" width="${w}" height="${bandH}"
+                  fill="#10B981" fill-opacity="0.16"
+                  stroke="#10B981" stroke-width="0.9" stroke-dasharray="2,2" />
+          `;
+        }
+
+        topBorderSvg += `
+          <line x1="${x1}" y1="${y}" x2="${x2}" y2="${y}"
+                stroke="#0077FF" stroke-width="2" stroke-linecap="butt" />
+        `;
+
+        if (idx < offsets.length - 1) {
+          const nextY = zoneY(offsets[idx + 1].zone);
+          topBorderSvg += `
+            <line x1="${x2}" y1="${y}" x2="${x2}" y2="${nextY}"
+                  stroke="#0077FF" stroke-width="1.5" stroke-opacity="0.65" />
+          `;
+        }
+      });
+
+      // Live HR Trace Line & Status Dots (clipped cleanly to plot area)
+      let hrTraceSvg = '';
+      const pointsToPlot = liveState.hrHistory.filter(
+        (pt) => pt.sec <= completedSec + 0.5 && pt.sec >= viewStartSec - 5 && pt.sec <= viewEndSec + 5
+      );
+      if ((liveState.simHrEnabled || liveState.bleConnected) && completedSec > 0) {
+        const curStep = flatSteps[liveState.currentStepIndex] || { zone: 2 };
+        const curEval = evaluateHrTargetStatus(liveState.currentHr, curStep);
+        pointsToPlot.push({
+          sec: completedSec,
+          bpm: Math.round(liveState.currentHr),
+          status: curEval.status
+        });
+      }
+
+      if (pointsToPlot.length >= 1) {
+        const coords = pointsToPlot.map((pt) => {
+          const px = secToX(Math.min(totalPlannedSec, Math.max(0, pt.sec)));
+          const py = bpmToY(pt.bpm);
+          return { x: px, y: py, status: pt.status, bpm: pt.bpm };
+        });
+
+        if (coords.length >= 2) {
+          const polyPoints = coords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
+          hrTraceSvg += `
+            <polyline fill="none" stroke="#FFFFFF" stroke-width="3.6" stroke-linejoin="round" stroke-linecap="round" opacity="0.85"
+                      points="${polyPoints}" />
+            <polyline fill="none" stroke="#0F172A" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round"
+                      points="${polyPoints}" />
+          `;
+        }
+
+        coords.forEach((c, idx) => {
+          const isLatest = idx === coords.length - 1;
+          let dotColor = '#10B981';
+          if (c.status === 'low') dotColor = '#F59E0B';
+          else if (c.status === 'high') dotColor = '#EF4444';
+
+          if (isLatest || idx % 5 === 0) {
+            hrTraceSvg += `
+              <circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${isLatest ? 4.2 : 2.2}"
+                      fill="${dotColor}" stroke="#FFFFFF" stroke-width="${isLatest ? 1.8 : 1}" />
+            `;
+          }
+        });
+      }
+
+      // Dark Vertical Playhead Line (#1E2430) + Elapsed Time Pill
+      const elapsedLabel = formatMMSS(Math.floor(completedSec));
+      const pillW = elapsedLabel.length > 5 ? 44 : 36;
+      const pillX = Math.min(W - rightPad - pillW, Math.max(leftPad, playheadX - pillW / 2));
+
+      const playheadSvg = `
+        <g id="svgPlayheadGroup">
+          <line x1="${playheadX}" y1="${topPad - 2}" x2="${playheadX}" y2="${baseY}"
+                stroke="#1E2430" stroke-width="2.25" />
+          <rect x="${pillX}" y="1" width="${pillW}" height="12" rx="4" fill="#1E2430" />
+          <text x="${pillX + pillW / 2}" y="9.5" text-anchor="middle"
+                fill="#FFFFFF" font-family="JetBrains Mono, monospace" font-size="8.5" font-weight="800">${elapsedLabel}</text>
+        </g>
+      `;
+
+      svg.innerHTML = `
+        ${defsSvg}
+        ${gridSvg}
+        <g clip-path="url(#plotClip)">
+          ${upcomingBlocksSvg}
+          ${completedBlocksSvg}
+          ${targetBandSvg}
+          ${topBorderSvg}
+          ${hrTraceSvg}
+        </g>
+        ${xTicksSvg}
+        ${playheadSvg}
+      `;
+    }
+
+    function initGraphResizeObserver() {
+      window.addEventListener('resize', () => {
+        refreshGraphImmediate();
+      });
+    }
+
+    // =========================================================================
+    // 8. TIMER CONTROLS & TRANSPORT ACTIONS
+    // =========================================================================
+    function togglePlayPause() {
+      if (liveState.isCountingDown) return;
+      ensureAudioContext();
+      if (liveState.isRunning) {
+        stopTimerLoop();
+        playBeep(440, 0.14, 'sine', 0.2);
+      } else if (liveState.totalElapsedSec === 0 && liveState.currentStepIndex === 0) {
+        startWithCountdown();
+      } else {
+        startTimerLoop();
+        playBeep(880, 0.14, 'triangle', 0.25);
+      }
+    }
+
+    function startWithCountdown() {
+      if (liveState.isCountingDown || flatSteps.length === 0) return;
+      ensureAudioContext();
+      clearInterval(liveState.countdownInterval);
+      liveState.isCountingDown = true;
+
+      const overlay = document.getElementById('countdownOverlay');
+      const digitEl = document.getElementById('countdownDigit');
+      const first = flatSteps[liveState.currentStepIndex] || flatSteps[0];
+      document.getElementById('countdownFirstStep').textContent = `${first.name} · ${formatMMSS(first.duration)}`;
+
+      let count = 3;
+      digitEl.textContent = count;
+      overlay.classList.remove('hidden');
+      playBeep(660, 0.12, 'sine', 0.25);
+
+      liveState.countdownInterval = setInterval(() => {
+        count -= 1;
+        if (count > 0) {
+          digitEl.textContent = count;
+          playBeep(660, 0.12, 'sine', 0.25);
+        } else {
+          clearInterval(liveState.countdownInterval);
+          liveState.isCountingDown = false;
+          overlay.classList.add('hidden');
+          playBeep(990, 0.24, 'triangle', 0.35);
+          startTimerLoop();
+        }
+      }, 1000);
+    }
+
+    function cancelCountdown() {
+      clearInterval(liveState.countdownInterval);
+      liveState.isCountingDown = false;
+      document.getElementById('countdownOverlay').classList.add('hidden');
+    }
+
+    function startTimerLoop() {
+      if (liveState.isRunning) return;
+      liveState.isRunning = true;
+      liveState.stepStartPerfMs = performance.now();
+      updatePlayPauseUI();
+      updateLandscapeHrDisplay();
+      clearInterval(liveState.timerInterval);
+      liveState.timerInterval = setInterval(tickSecond, 1000);
+      startSmoothPlayheadLoop();
+    }
+
+    function stopTimerLoop() {
+      liveState.isRunning = false;
+      clearInterval(liveState.timerInterval);
+      if (liveState.rafId) cancelAnimationFrame(liveState.rafId);
+      updatePlayPauseUI();
+      updateLandscapeHrDisplay();
+    }
+
+    function startSmoothPlayheadLoop() {
+      if (liveState.rafId) cancelAnimationFrame(liveState.rafId);
+      const stepLoop = (now) => {
+        if (!liveState.isRunning) return;
+        const subSec = Math.min(0.98, Math.max(0, (now - liveState.stepStartPerfMs) / 1000));
+        const totalPlannedSec = getTotalDuration(flatSteps);
+        const futureSec = flatSteps.slice(liveState.currentStepIndex + 1).reduce((a, s) => a + s.duration, 0);
+        renderWorkoutGraph(totalPlannedSec, liveState.stepRemainingSec + futureSec, subSec);
+        liveState.rafId = requestAnimationFrame(stepLoop);
+      };
+      liveState.rafId = requestAnimationFrame(stepLoop);
+    }
+
+    function updatePlayPauseUI() {
+      const label = document.getElementById('playPauseLabel');
+      if (liveState.isRunning) {
+        label.textContent = 'Pause';
+      } else {
+        label.textContent = liveState.totalElapsedSec > 0 ? 'Resume' : 'Start';
+      }
+    }
+
+    function tickSecond() {
+      const step = flatSteps[liveState.currentStepIndex];
+      if (!step) {
+        finishWorkout();
+        return;
+      }
+
+      liveState.stepStartPerfMs = performance.now();
+      liveState.totalElapsedSec += 1;
+      liveState.stepRemainingSec -= 1;
+
+      const z = step.zone;
+      liveState.zoneTimeSec[z] = (liveState.zoneTimeSec[z] || 0) + 1;
+      liveState.dtlScore += (1 / 60) * ZONE_META[z].dtlFactor * 1.15;
+
+      updateSimulatedHr();
+
+      if (liveState.stepRemainingSec > 0 && liveState.stepRemainingSec <= 3) {
+        playBeep(740, 0.09, 'sine', 0.22);
+      }
+
+      if (liveState.stepRemainingSec <= 0) {
+        const prevZ = step.zone;
+        if (liveState.currentStepIndex < flatSteps.length - 1) {
+          liveState.currentStepIndex += 1;
+          const next = flatSteps[liveState.currentStepIndex];
+          liveState.stepRemainingSec = next.duration;
+          playTransitionChime(prevZ, next.zone);
+        } else {
+          playBeep(523.25, 0.14, 'triangle', 0.3);
+          setTimeout(() => playBeep(659.25, 0.14, 'triangle', 0.3), 150);
+          setTimeout(() => playBeep(783.99, 0.3, 'triangle', 0.35), 300);
+          finishWorkout();
+          return;
+        }
+      }
+
+      renderHeadUnit();
+    }
+
+    function nextStep() {
+      if (flatSteps.length === 0) return;
+      const cur = flatSteps[liveState.currentStepIndex];
+      if (liveState.currentStepIndex < flatSteps.length - 1) {
+        liveState.currentStepIndex += 1;
+        const next = flatSteps[liveState.currentStepIndex];
+        liveState.stepRemainingSec = next.duration;
+        liveState.stepStartPerfMs = performance.now();
+        if (!liveState.bleConnected && !liveState.isRunning) {
+          const b = hrBands[next.zone];
+          liveState.currentHr = Math.round((b.min + b.max) / 2);
+        }
+        playTransitionChime(cur.zone, next.zone);
+        renderHeadUnit();
+      } else {
+        finishWorkout();
+      }
+    }
+
+    function prevStep() {
+      if (flatSteps.length === 0) return;
+      const cur = flatSteps[liveState.currentStepIndex];
+      if (cur.duration - liveState.stepRemainingSec > 4) {
+        liveState.stepRemainingSec = cur.duration;
+      } else if (liveState.currentStepIndex > 0) {
+        liveState.currentStepIndex -= 1;
+        liveState.stepRemainingSec = flatSteps[liveState.currentStepIndex].duration;
+      }
+      const offsets = getStepStartOffsets(flatSteps);
+      const newTimelineSec = offsets[liveState.currentStepIndex] ? offsets[liveState.currentStepIndex].startSec : 0;
+      liveState.hrHistory = liveState.hrHistory.filter((pt) => pt.sec <= newTimelineSec);
+      if (!liveState.bleConnected && !liveState.isRunning) {
+        const active = flatSteps[liveState.currentStepIndex];
+        const b = hrBands[active.zone];
+        liveState.currentHr = Math.round((b.min + b.max) / 2);
+      }
+      liveState.stepStartPerfMs = performance.now();
+      playBeep(520, 0.1, 'sine', 0.2);
+      renderHeadUnit();
+    }
+
+    function resetHeadUnit() {
+      cancelCountdown();
+      stopTimerLoop();
+      flatSteps = expandBlocksToFlatSteps(workoutState.blocks);
+      liveState.currentStepIndex = 0;
+      liveState.stepRemainingSec = flatSteps[0] ? flatSteps[0].duration : 0;
+      liveState.totalElapsedSec = 0;
+      liveState.zoneTimeSec = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+      liveState.dtlScore = 0;
+      liveState.hrSamples = [];
+      liveState.hrHistory = [];
+      if (!liveState.bleConnected && flatSteps[0]) {
+        const b = hrBands[flatSteps[0].zone];
+        liveState.currentHr = Math.round((b.min + b.max) / 2);
+      }
+      updatePlayPauseUI();
+      renderHeadUnit();
+    }
+
+    function finishWorkout() {
+      cancelCountdown();
+      stopTimerLoop();
+      document.getElementById('summaryTitle').textContent = workoutState.title;
+      document.getElementById('summaryTime').textContent = formatMMSS(liveState.totalElapsedSec);
+      document.getElementById('summaryDtl').textContent = Math.round(liveState.dtlScore);
+
+      const avgHr = liveState.hrSamples.length > 0
+        ? Math.round(liveState.hrSamples.reduce((a, b) => a + b, 0) / liveState.hrSamples.length)
+        : (liveState.simHrEnabled ? Math.round(liveState.currentHr) : '---');
+      document.getElementById('summaryHr').textContent = avgHr;
+
+      const totalRecorded = Math.max(1, Object.values(liveState.zoneTimeSec).reduce((a, b) => a + b, 0));
+      document.getElementById('summaryZoneBar').innerHTML = [1, 2, 3, 4, 5].map(z => {
+        const pct = (liveState.zoneTimeSec[z] / totalRecorded) * 100;
+        return `<div style="width: ${pct}%; background-color: ${ZONE_META[z].color};" class="h-full"></div>`;
+      }).join('');
+
+      document.getElementById('summaryZoneLegend').innerHTML = [1, 2, 3, 4, 5].map(z => `
+        <div class="bg-wahooBg border border-wahooBorder rounded-xl p-1.5">
+          <span style="color: ${ZONE_META[z].color}" class="block font-extrabold">Z${z}</span>
+          <span class="text-slate-600 font-semibold">${formatMMSS(liveState.zoneTimeSec[z])}</span>
+        </div>
+      `).join('');
+
+      document.getElementById('summaryModal').classList.remove('hidden');
+    }
+
+    function closeSummaryAndReset() {
+      document.getElementById('summaryModal').classList.add('hidden');
+      resetHeadUnit();
+    }
+
+    function exportSummaryCsv() {
+      const rows = [
+        ['Workout', 'Sport', 'Duration', 'Est_DTL', 'Avg_HR'],
+        [
+          `"${workoutState.title.replace(/"/g, '""')}"`,
+          `"${workoutState.sport}"`,
+          formatMMSS(liveState.totalElapsedSec),
+          Math.round(liveState.dtlScore),
+          document.getElementById('summaryHr').textContent
+        ],
+        [],
+        ['Zone', 'Label', 'Target_HR_Range', 'Time_Seconds', 'Formatted_Time'],
+        ...[1, 2, 3, 4, 5].map(z => [
+          `Z${z}`,
+          `"${ZONE_META[z].name}"`,
+          `"${hrBands[z].min}-${hrBands[z].max} bpm"`,
+          liveState.zoneTimeSec[z] || 0,
+          formatMMSS(liveState.zoneTimeSec[z] || 0)
+        ])
+      ];
+      const csv = rows.map(r => r.join(',')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${workoutState.title.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_summary.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Exported session CSV', 'success');
+    }
+
+    // =========================================================================
+    // 9. DRAWER MANAGEMENT (WORKOUTS/BUILDER + HR ZONES CONFIGURATOR)
+    // =========================================================================
+    function openDrawer(tab = 'workouts') {
+      // Sync builder draft cleanly from the currently active Head Unit workout on open
+      builderDraft = cloneDeep(workoutState);
+      document.getElementById('drawerTitleInput').value = builderDraft.title;
+      document.getElementById('drawerSportSelect').value = builderDraft.sport;
+      renderActiveHeadUnitBanner();
+      renderDrawerPresets();
+      renderSavedLibrary();
+      renderDrawerBlocks();
+      renderHrZonesEditor();
+      switchDrawerTab(tab);
+      document.getElementById('drawerBackdrop').classList.remove('hidden');
+      document.getElementById('sideDrawer').classList.remove('translate-x-full');
+    }
+
+    function closeDrawer() {
+      document.getElementById('drawerBackdrop').classList.add('hidden');
+      document.getElementById('sideDrawer').classList.add('translate-x-full');
+    }
+
+    function renderActiveHeadUnitBanner() {
+      const el = document.getElementById('activeHeadUnitBannerTitle');
+      if (el) el.textContent = workoutState.title;
+    }
+
+    function switchDrawerTab(tab) {
+      const wTab = document.getElementById('drawerTabWorkouts');
+      const hTab = document.getElementById('drawerTabHrZones');
+      const wBtn = document.getElementById('tabWorkoutsBtn');
+      const hBtn = document.getElementById('tabHrZonesBtn');
+      const primaryBtn = document.getElementById('drawerPrimaryActionBtn');
+      const primaryLabel = document.getElementById('drawerPrimaryActionLabel');
+
+      if (tab === 'workouts') {
+        wTab.classList.remove('hidden');
+        hTab.classList.add('hidden');
+        wBtn.className = 'px-3.5 py-1 rounded-full text-xs font-extrabold transition bg-wahooBlue text-white';
+        hBtn.className = 'px-3.5 py-1 rounded-full text-xs font-extrabold transition text-slate-600 hover:text-wahooDark';
+        primaryLabel.textContent = 'Load Workout into Head Unit';
+        primaryBtn.onclick = applyDraftWorkoutToHeadUnit;
+      } else {
+        wTab.classList.add('hidden');
+        hTab.classList.remove('hidden');
+        hBtn.className = 'px-3.5 py-1 rounded-full text-xs font-extrabold transition bg-wahooBlue text-white';
+        wBtn.className = 'px-3.5 py-1 rounded-full text-xs font-extrabold transition text-slate-600 hover:text-wahooDark';
+        primaryLabel.textContent = 'Save & Apply HR Zones';
+        primaryBtn.onclick = applyHrZonesAndCloseDrawer;
+      }
+    }
+
+    // HR Zones Editor Logic
+    function renderHrZonesEditor() {
+      const container = document.getElementById('hrZonesEditorList');
+      document.getElementById('maxHrInput').value = hrBands[5].max;
+      container.innerHTML = [1, 2, 3, 4, 5].map((z) => {
+        const zm = ZONE_META[z];
+        const band = hrBands[z];
+        return `
+          <div class="p-3 rounded-2xl bg-white border border-wahooBorder flex items-center justify-between gap-2 relative overflow-hidden shadow-2xs">
+            <div style="background-color: ${zm.color}" class="absolute left-0 top-0 bottom-0 w-1.5"></div>
+            <div class="pl-2 min-w-0">
+              <div class="text-xs font-extrabold text-wahooDark">Z${z} • ${zm.name}</div>
+              <div class="text-[11px] text-slate-500">Target RPE ${zm.rpe}/10</div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <input type="number" min="40" max="230" value="${band.min}" oninput="updateHrBandValue(${z}, 'min', this.value)"
+                     class="w-16 px-2 py-1 rounded-lg bg-wahooBg border border-wahooBorder focus:border-wahooBlue focus:outline-none font-mono text-xs font-bold text-wahooDark text-center" />
+              <span class="text-slate-400 font-mono text-xs">–</span>
+              <input type="number" min="40" max="240" value="${band.max}" oninput="updateHrBandValue(${z}, 'max', this.value)"
+                     class="w-16 px-2 py-1 rounded-lg bg-wahooBg border border-wahooBorder focus:border-wahooBlue focus:outline-none font-mono text-xs font-bold text-wahooDark text-center" />
+              <span class="text-[10px] text-slate-400 font-mono">bpm</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function updateHrBandValue(z, bound, val) {
+      const num = parseInt(val || 0, 10);
+      if (num > 0) {
+        hrBands[z][bound] = num;
+        saveHrBands();
+        if (!liveState.bleConnected && !liveState.isRunning && flatSteps[liveState.currentStepIndex]) {
+          const b = hrBands[flatSteps[liveState.currentStepIndex].zone];
+          liveState.currentHr = Math.round((b.min + b.max) / 2);
+        }
+        renderHeadUnit();
+      }
+    }
+
+    function applyMaxHrPreset(mode) {
+      const rawMax = parseInt(document.getElementById('maxHrInput').value || 185, 10);
+      const baseMax = Math.min(230, Math.max(120, mode === 'bike' ? rawMax - 7 : rawMax));
+      const z1Max = Math.round(baseMax * 0.61);
+      const z2Max = Math.round(baseMax * 0.72);
+      const z3Max = Math.round(baseMax * 0.82);
+      const z4Max = Math.round(baseMax * 0.92);
+
+      hrBands = {
+        1: { min: Math.round(baseMax * 0.50), max: z1Max },
+        2: { min: z1Max + 1, max: z2Max },
+        3: { min: z2Max + 1, max: z3Max },
+        4: { min: z3Max + 1, max: z4Max },
+        5: { min: z4Max + 1, max: baseMax }
+      };
+      saveHrBands();
+      renderHrZonesEditor();
+      if (!liveState.bleConnected && flatSteps[liveState.currentStepIndex]) {
+        const b = hrBands[flatSteps[liveState.currentStepIndex].zone];
+        liveState.currentHr = Math.round((b.min + b.max) / 2);
+      }
+      renderHeadUnit();
+      showToast(`Applied ${mode === 'bike' ? 'Cycling' : 'Running'} HR zones`, 'success');
+    }
+
+    function applyHrZonesAndCloseDrawer() {
+      saveHrBands();
+      if (!liveState.bleConnected && flatSteps[liveState.currentStepIndex]) {
+        const b = hrBands[flatSteps[liveState.currentStepIndex].zone];
+        liveState.currentHr = Math.round((b.min + b.max) / 2);
+      }
+      renderHeadUnit();
+      closeDrawer();
+      showToast('HR zone bands updated on Head Unit', 'success');
+    }
+
+    // =========================================================================
+    // 10. WORKOUT BUILDER, PRESETS & SAVED LIBRARY LOADING
+    // =========================================================================
+    function applyDraftWorkoutToHeadUnit() {
+      syncDraftMetaFromInputs();
+      loadWorkoutIntoHeadUnit(builderDraft, { closeDrawer: true, showNotification: true });
+    }
+
+    function syncDraftMetaFromInputs() {
+      const titleInput = document.getElementById('drawerTitleInput');
+      const sportSelect = document.getElementById('drawerSportSelect');
+      if (titleInput) builderDraft.title = titleInput.value.trim() || 'Custom Workout';
+      if (sportSelect) builderDraft.sport = sportSelect.value;
+    }
+
+    function renderDrawerPresets() {
+      const container = document.getElementById('presetList');
+      container.innerHTML = PRESETS.map((p) => {
+        const flat = expandBlocksToFlatSteps(p.blocks);
+        const dur = getTotalDuration(flat);
+        const isActiveOnHeadUnit = workoutState.id === p.id;
+        const isSelectedInDraft = builderDraft.id === p.id;
+
+        const borderClasses = isActiveOnHeadUnit
+          ? 'border-emerald-400 ring-1 ring-emerald-400/40 bg-emerald-50/25'
+          : (isSelectedInDraft ? 'border-wahooBlue ring-1 ring-wahooBlue/30 bg-white' : 'border-wahooBorder bg-white hover:border-slate-300');
+
+        return `
+          <div onclick="previewPresetInBuilder('${p.id}')" class="cursor-pointer p-3 rounded-2xl border ${borderClasses} shadow-2xs transition flex flex-col justify-between gap-2.5">
+            <div>
+              <div class="flex items-center justify-between gap-1.5 text-[11px] text-slate-500 mb-1">
+                <span class="font-semibold">${p.sport === 'Treadmill Run' ? '🏃 Treadmill' : '🚴 KICKR'} · ${flat.length} steps</span>
+                <span class="font-mono font-bold text-slate-600">${formatMMSS(dur)}</span>
+              </div>
+              <div class="text-xs font-extrabold text-wahooDark leading-snug">${escapeHtml(p.title)}</div>
+            </div>
+
+            <div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
+              ${isActiveOnHeadUnit
+                ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-extrabold uppercase tracking-wide">Active</span>`
+                : `<span class="text-[10px] font-bold ${isSelectedInDraft ? 'text-wahooBlue' : 'text-slate-400'}">${isSelectedInDraft ? 'Editing below' : 'Tap to edit'}</span>`
+              }
+              <button type="button" onclick="event.stopPropagation(); loadPresetDirect('${p.id}');"
+                      class="px-3 py-1 rounded-full bg-wahooBlue hover:bg-wahooBlueHover active:scale-[0.97] text-white text-[11px] font-extrabold shadow-2xs transition">
+                ${isActiveOnHeadUnit ? 'Reload' : 'Load'}
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // Clicking a preset card populates the builder below so the user can inspect or tweak steps
+    function previewPresetInBuilder(id) {
+      const p = PRESETS.find((item) => item.id === id);
+      if (!p) return;
+      builderDraft = {
+        id: p.id,
+        title: p.title,
+        sport: p.sport,
+        blocks: cloneDeep(p.blocks)
+      };
+      document.getElementById('drawerTitleInput').value = builderDraft.title;
+      document.getElementById('drawerSportSelect').value = builderDraft.sport;
+      renderDrawerPresets();
+      renderDrawerBlocks();
+      showToast(`Previewing "${p.title}" — tap Load to send to Head Unit`, 'info');
+    }
+
+    // Clicking "Load" on a preset card immediately loads it onto the Home Screen and closes the drawer
+    function loadPresetDirect(id) {
+      const p = PRESETS.find((item) => item.id === id);
+      if (!p) return;
+      loadWorkoutIntoHeadUnit(p, { closeDrawer: true, showNotification: true });
+    }
+
+    function updateDrawerSummaryTotals() {
+      const steps = expandBlocksToFlatSteps(builderDraft.blocks);
+      document.getElementById('drawerTotalTime').textContent = formatMMSS(getTotalDuration(steps));
+      document.getElementById('drawerStepCount').textContent = steps.length;
+    }
+
+    function renderDrawerBlocks() {
+      updateDrawerSummaryTotals();
+
+      const container = document.getElementById('drawerBlocksContainer');
+      if (builderDraft.blocks.length === 0) {
+        container.innerHTML = `<div class="p-6 rounded-2xl border border-dashed border-slate-300 text-center text-xs text-slate-400">No steps yet. Add a single step or repeat set above.</div>`;
+        return;
+      }
+
+      container.innerHTML = builderDraft.blocks.map((block, idx) => {
+        if (block.type === 'single') {
+          const zm = ZONE_META[block.zone];
+          return `
+            <div class="p-3 rounded-2xl bg-white border border-wahooBorder space-y-2 relative overflow-hidden shadow-2xs">
+              <div style="background-color: ${zm.color}" class="absolute left-0 top-0 bottom-0 w-1.5"></div>
+              <div class="flex items-center justify-between gap-2 pl-2">
+                <input type="text" value="${escapeHtml(block.name)}" oninput="updateSingleBlock(${idx}, 'name', this.value)" class="flex-1 bg-transparent border-b border-wahooBorder focus:border-wahooBlue focus:outline-none text-xs font-extrabold text-wahooDark pb-1" />
+                <div class="flex items-center gap-1 text-xs text-slate-400">
+                  <button type="button" onclick="moveBlock(${idx}, -1)" title="Move Up" class="p-1 hover:text-wahooDark">↑</button>
+                  <button type="button" onclick="moveBlock(${idx}, 1)" title="Move Down" class="p-1 hover:text-wahooDark">↓</button>
+                  <button type="button" onclick="deleteBlock(${idx})" title="Delete Step" class="p-1 hover:text-rose-500">✕</button>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2 pl-2">
+                <div class="flex items-center gap-1">
+                  <input type="number" min="0" max="180" value="${block.mins}" oninput="updateSingleBlock(${idx}, 'mins', this.value)" class="w-12 px-1.5 py-1 rounded-lg bg-wahooBg border border-wahooBorder font-mono text-xs font-bold text-wahooDark text-center" />
+                  <span class="text-[11px] text-slate-400">m</span>
+                  <input type="number" min="0" max="59" step="5" value="${block.secs}" oninput="updateSingleBlock(${idx}, 'secs', this.value)" class="w-12 px-1.5 py-1 rounded-lg bg-wahooBg border border-wahooBorder font-mono text-xs font-bold text-wahooDark text-center" />
+                  <span class="text-[11px] text-slate-400">s</span>
+                </div>
+
+                <select onchange="updateSingleBlock(${idx}, 'zone', this.value)" class="px-2 py-1 rounded-lg bg-wahooBg border border-wahooBorder text-xs font-bold text-wahooDark">
+                  ${[1,2,3,4,5].map(zn => `<option value="${zn}" ${block.zone == zn ? 'selected' : ''}>Z${zn} · ${ZONE_META[zn].name} (${hrBands[zn].min}–${hrBands[zn].max})</option>`).join('')}
+                </select>
+              </div>
+
+              <div class="pl-2">
+                <input type="text" value="${escapeHtml(block.cue || '')}" placeholder="Exertion / cadence cue..." oninput="updateSingleBlock(${idx}, 'cue', this.value)" class="w-full px-2.5 py-1 rounded-lg bg-wahooBg border border-wahooBorder/80 focus:border-wahooBlue focus:outline-none text-[11px] text-slate-600" />
+              </div>
+            </div>
+          `;
+        } else {
+          return `
+            <div class="p-3 rounded-2xl bg-white border border-wahooBlue/40 space-y-2.5 shadow-2xs">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-1.5">
+                  <span class="text-[11px] font-extrabold uppercase tracking-wider text-wahooBlue">Repeat Set</span>
+                  <input type="number" min="1" max="50" value="${block.repeats}" oninput="updateRepeatCount(${idx}, this.value)" class="w-12 px-1.5 py-0.5 rounded-lg bg-wahooBg border border-wahooBlue font-mono text-xs font-extrabold text-wahooBlue text-center" />
+                  <span class="text-xs text-slate-400 font-bold">×</span>
+                </div>
+                <div class="flex items-center gap-1 text-xs text-slate-400">
+                  <button type="button" onclick="addSubStep(${idx})" class="px-2.5 py-0.5 rounded-full bg-wahooBlue/10 text-[11px] font-bold text-wahooBlue mr-1">+ Step</button>
+                  <button type="button" onclick="moveBlock(${idx}, -1)" title="Move Up" class="p-1 hover:text-wahooDark">↑</button>
+                  <button type="button" onclick="moveBlock(${idx}, 1)" title="Move Down" class="p-1 hover:text-wahooDark">↓</button>
+                  <button type="button" onclick="deleteBlock(${idx})" title="Delete Set" class="p-1 hover:text-rose-500">✕</button>
+                </div>
+              </div>
+
+              <div class="space-y-2 pl-2.5 border-l-2 border-wahooBlue/30">
+                ${block.steps.map((sub, sIdx) => {
+                  const zm = ZONE_META[sub.zone];
+                  return `
+                    <div class="p-2.5 rounded-xl bg-wahooBg border border-wahooBorder space-y-1.5 relative overflow-hidden">
+                      <div style="background-color: ${zm.color}" class="absolute left-0 top-0 bottom-0 w-1"></div>
+                      <div class="flex flex-wrap items-center justify-between gap-1.5 pl-1.5">
+                        <input type="text" value="${escapeHtml(sub.name)}" oninput="updateSubStep(${idx}, ${sIdx}, 'name', this.value)" class="flex-1 min-w-[110px] bg-transparent text-xs font-bold text-wahooDark focus:outline-none" />
+                        <div class="flex items-center gap-1">
+                          <input type="number" min="0" max="180" value="${sub.mins}" oninput="updateSubStep(${idx}, ${sIdx}, 'mins', this.value)" class="w-11 px-1 py-0.5 rounded bg-white border border-wahooBorder font-mono text-xs font-bold text-wahooDark text-center" />
+                          <span class="text-[10px] text-slate-400">m</span>
+                          <input type="number" min="0" max="59" step="5" value="${sub.secs}" oninput="updateSubStep(${idx}, ${sIdx}, 'secs', this.value)" class="w-11 px-1 py-0.5 rounded bg-white border border-wahooBorder font-mono text-xs font-bold text-wahooDark text-center" />
+                          <span class="text-[10px] text-slate-400">s</span>
+                          <select onchange="updateSubStep(${idx}, ${sIdx}, 'zone', this.value)" class="px-1.5 py-0.5 rounded bg-white border border-wahooBorder text-[11px] font-bold text-wahooDark">
+                            ${[1,2,3,4,5].map(zn => `<option value="${zn}" ${sub.zone == zn ? 'selected' : ''}>Z${zn}</option>`).join('')}
+                          </select>
+                          ${block.steps.length > 1 ? `<button type="button" onclick="removeSubStep(${idx}, ${sIdx})" class="text-slate-400 hover:text-rose-500 text-xs px-1">✕</button>` : ''}
+                        </div>
+                      </div>
+                      <div class="pl-1.5">
+                        <input type="text" value="${escapeHtml(sub.cue || '')}" placeholder="Interval cue..." oninput="updateSubStep(${idx}, ${sIdx}, 'cue', this.value)" class="w-full px-2 py-0.5 rounded bg-white border border-wahooBorder/70 focus:border-wahooBlue focus:outline-none text-[10px] text-slate-600" />
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          `;
+        }
+      }).join('');
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function markDraftCustomized() {
+      if (builderDraft.id && !String(builderDraft.id).startsWith('custom-')) {
+        builderDraft.id = 'custom-' + Date.now();
+        renderDrawerPresets();
+      }
+    }
+
+    function updateSingleBlock(idx, field, val) {
+      if (field === 'mins' || field === 'secs' || field === 'zone') val = parseInt(val || 0, 10);
+      builderDraft.blocks[idx][field] = val;
+      markDraftCustomized();
+      if (field === 'zone') {
+        builderDraft.blocks[idx].cue = ZONE_META[val].defaultCue;
+        renderDrawerBlocks();
+      } else {
+        updateDrawerSummaryTotals();
+      }
+    }
+
+    function updateRepeatCount(idx, val) {
+      builderDraft.blocks[idx].repeats = Math.max(1, parseInt(val || 1, 10));
+      markDraftCustomized();
+      updateDrawerSummaryTotals();
+    }
+
+    function updateSubStep(bIdx, sIdx, field, val) {
+      if (field === 'mins' || field === 'secs' || field === 'zone') val = parseInt(val || 0, 10);
+      builderDraft.blocks[bIdx].steps[sIdx][field] = val;
+      markDraftCustomized();
+      if (field === 'zone') {
+        builderDraft.blocks[bIdx].steps[sIdx].cue = ZONE_META[val].defaultCue;
+        renderDrawerBlocks();
+      } else {
+        updateDrawerSummaryTotals();
+      }
+    }
+
+    function addSubStep(bIdx) {
+      builderDraft.blocks[bIdx].steps.push({ name: 'Recovery', mins: 1, secs: 0, zone: 1, cue: ZONE_META[1].defaultCue });
+      markDraftCustomized();
+      renderDrawerBlocks();
+    }
+
+    function removeSubStep(bIdx, sIdx) {
+      builderDraft.blocks[bIdx].steps.splice(sIdx, 1);
+      markDraftCustomized();
+      renderDrawerBlocks();
+    }
+
+    function addSingleStep() {
+      builderDraft.blocks.push({ type: 'single', name: 'Aerobic Block', mins: 5, secs: 0, zone: 2, cue: ZONE_META[2].defaultCue });
+      markDraftCustomized();
+      renderDrawerBlocks();
+    }
+
+    function addRepeatSet() {
+      builderDraft.blocks.push({
+        type: 'repeat',
+        repeats: 3,
+        steps: [
+          { name: 'Threshold Work', mins: 4, secs: 0, zone: 4, cue: ZONE_META[4].defaultCue },
+          { name: 'Easy Recovery', mins: 1, secs: 30, zone: 1, cue: ZONE_META[1].defaultCue }
+        ]
+      });
+      markDraftCustomized();
+      renderDrawerBlocks();
+    }
+
+    function moveBlock(idx, dir) {
+      const target = idx + dir;
+      if (target < 0 || target >= builderDraft.blocks.length) return;
+      const tmp = builderDraft.blocks[idx];
+      builderDraft.blocks[idx] = builderDraft.blocks[target];
+      builderDraft.blocks[target] = tmp;
+      markDraftCustomized();
+      renderDrawerBlocks();
+    }
+
+    function deleteBlock(idx) {
+      builderDraft.blocks.splice(idx, 1);
+      markDraftCustomized();
+      renderDrawerBlocks();
+    }
+
+    // Saved Custom Workouts Library
+    function getSavedWorkouts() {
+      try {
+        return JSON.parse(localStorage.getItem(WORKOUTS_STORAGE_KEY) || '[]');
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function saveCurrentWorkoutToLibrary() {
+      syncDraftMetaFromInputs();
+      const steps = expandBlocksToFlatSteps(builderDraft.blocks);
+      if (steps.length === 0) {
+        showToast('Add at least one interval step before saving.', 'warn');
+        return;
+      }
+      try {
+        const list = getSavedWorkouts();
+        const savedId = 'saved-' + Date.now();
+        const entry = {
+          id: savedId,
+          title: builderDraft.title,
+          sport: builderDraft.sport,
+          blocks: cloneDeep(builderDraft.blocks)
+        };
+        builderDraft.id = savedId;
+        list.unshift(entry);
+        localStorage.setItem(WORKOUTS_STORAGE_KEY, JSON.stringify(list));
+        renderSavedLibrary();
+        showToast(`Saved "${entry.title}" to library`, 'success');
+      } catch (e) {
+        showToast('Could not save workout in this browser mode', 'warn');
+      }
+    }
+
+    function renderSavedLibrary() {
+      const list = getSavedWorkouts();
+      const sec = document.getElementById('savedLibrarySection');
+      const container = document.getElementById('savedWorkoutsList');
+      if (list.length === 0) {
+        sec.classList.add('hidden');
+        return;
+      }
+      sec.classList.remove('hidden');
+      container.innerHTML = list.map((w, i) => {
+        const savedId = w.id || `saved-idx-${i}`;
+        const isActive = workoutState.id === savedId;
+        return `
+          <div class="p-3 rounded-2xl bg-white border ${isActive ? 'border-emerald-400 bg-emerald-50/20' : 'border-wahooBorder'} flex items-center justify-between gap-2 shadow-2xs">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="text-xs font-extrabold text-wahooDark truncate">${escapeHtml(w.title)}</span>
+                ${isActive ? `<span class="px-1.5 py-0.2 rounded-full bg-emerald-100 text-emerald-800 text-[9px] font-extrabold uppercase">Active</span>` : ''}
+              </div>
+              <div class="text-[11px] text-slate-500">${escapeHtml(w.sport)} · ${formatMMSS(getTotalDuration(expandBlocksToFlatSteps(w.blocks)))}</div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" onclick="editSavedWorkoutInBuilder(${i})" class="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200 border border-wahooBorder text-wahooDark text-xs font-bold transition">Edit</button>
+              <button type="button" onclick="loadSavedWorkoutDirect(${i})" class="px-3 py-1 rounded-full bg-wahooBlue hover:bg-wahooBlueHover text-white text-xs font-extrabold transition">Load</button>
+              <button type="button" onclick="deleteSavedWorkout(${i})" class="px-2 py-1 rounded-full bg-slate-100 hover:bg-rose-50 border border-wahooBorder text-rose-500 text-xs transition">✕</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function editSavedWorkoutInBuilder(i) {
+      const item = getSavedWorkouts()[i];
+      if (!item) return;
+      builderDraft = {
+        id: item.id || `saved-idx-${i}`,
+        title: item.title,
+        sport: item.sport,
+        blocks: cloneDeep(item.blocks)
+      };
+      document.getElementById('drawerTitleInput').value = builderDraft.title;
+      document.getElementById('drawerSportSelect').value = builderDraft.sport;
+      renderDrawerPresets();
+      renderDrawerBlocks();
+      showToast(`Editing "${item.title}" — tap Load to apply`, 'info');
+    }
+
+    // Directly loads a saved custom workout onto the Home Screen and closes the drawer
+    function loadSavedWorkoutDirect(i) {
+      const item = getSavedWorkouts()[i];
+      if (!item) return;
+      loadWorkoutIntoHeadUnit({
+        id: item.id || `saved-idx-${i}`,
+        title: item.title,
+        sport: item.sport,
+        blocks: item.blocks
+      }, { closeDrawer: true, showNotification: true });
+    }
+
+    function deleteSavedWorkout(i) {
+      try {
+        const list = getSavedWorkouts();
+        list.splice(i, 1);
+        localStorage.setItem(WORKOUTS_STORAGE_KEY, JSON.stringify(list));
+        renderSavedLibrary();
+      } catch (e) {}
+    }
+
+    // =========================================================================
+    // 11. TOASTS & KEYBOARD SHORTCUTS
+    // =========================================================================
+    function showToast(msg, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      const border = type === 'success' ? 'border-emerald-500' : type === 'warn' ? 'border-amber-500' : 'border-wahooBlue';
+      el.className = `pointer-events-auto bg-wahooDark border-l-4 ${border} text-xs font-semibold text-white px-3.5 py-2.5 rounded-xl shadow-lg transition-all duration-300`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 300);
+      }, 2400);
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.code === 'Escape') {
+        if (liveState.isCountingDown) {
+          cancelCountdown();
+          return;
+        }
+        if (!document.getElementById('sideDrawer').classList.contains('translate-x-full')) {
+          closeDrawer();
+          return;
+        }
+        if (!document.getElementById('summaryModal').classList.contains('hidden')) {
+          closeSummaryAndReset();
+          return;
+        }
+      }
+
+      if (!document.getElementById('sideDrawer').classList.contains('translate-x-full')) return;
+      if (!document.getElementById('summaryModal').classList.contains('hidden')) return;
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') return;
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        togglePlayPause();
+      } else if (e.code === 'ArrowRight') {
+        e.preventDefault();
+        nextStep();
+      } else if (e.code === 'ArrowLeft') {
+        e.preventDefault();
+        prevStep();
+      } else if (e.key === '+' || e.key === '=') {
+        e.preventDefault();
+        adjustGraphZoom(1);
+      } else if (e.key === '-' || e.key === '_') {
+        e.preventDefault();
+        adjustGraphZoom(-1);
+      }
+    });
+
+    // =========================================================================
+    // 12. BOOT APPLICATION
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      initGraphResizeObserver();
+      updateZoomControlsUI();
+      resetHeadUnit();
+    });
+  </script>
+</body>
+</html>
